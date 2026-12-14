@@ -49,7 +49,7 @@
 
 **[按品牌和型号查仪表](https://www.carwithin.top/#compatibility)** · [iOS 车型连接步骤](docs/dashboards/README.md) · [Android 兼容说明](android/README.md)
 
-收录九号、台铃、极核、凯越、本田、春风等品牌的部分车型。请同时核对手机平台、仪表尺寸和固件版本。**实验档还需实车验证或稳定性复测**，同品牌不同车型的结果可能不同。
+收录九号、台铃、雅迪、极核、凯越、本田、春风等品牌的部分车型。请同时核对手机平台、仪表尺寸和固件版本。**实验档还需实车验证或稳定性复测**，同品牌不同车型的结果可能不同。
 
 <details>
 <summary>完整车型表、实测状态与第三方预设</summary>
@@ -65,6 +65,7 @@
 | **九号** · 7 寸仪表 | 实车出画 | 仪表 Wi-Fi（KCP/UDP 5012）（IP：192.168.1.1） | 先开 CarWithin，再开九号出行投屏并留后台 | `v1.0.5+` | 单台七寸仪表已确认出画，1.0.11 改善回连，支持合成 BMS 电池卡片；长时间运行仍待实测。 [连接步骤](docs/dashboards/README.md#九号-43-寸5-寸与-7-寸仪表) |
 | **台铃** · 4.3 寸（TL-DASH-V2） | 实车验证 | 仪表 Wi-Fi（PXC JPEG）（IP：192.168.1.1） | 无需（需退出其他投屏 App） | `v1.0.5+` | 480×272 最高 20 FPS，已确认实车出画、锁屏恢复与仪表自动启动。 [连接步骤](docs/dashboards/README.md#台铃-43-寸与-7-寸仪表) |
 | **台铃** · 7 寸仪表 | 实验档 | 仪表 Wi-Fi（PXC）（IP：自动查找 / 192.168.1.1） | 无需（需退出其他投屏 App） | `v1.0.11+` | 1.0.11 新增独立台铃 7 寸实验档，待实车验证。 [连接步骤](docs/dashboards/README.md#台铃-43-寸与-7-寸仪表) |
+| **雅迪** · 5/6/7 寸智能仪表 | 实验档 | 仪表热点 Wi-Fi（`YD…ICM`，TCP 8888 控制 + UDP 8889 JPEG）（IP：默认 192.168.7.1，留空自动同网段 .1） | 无需（先手动加入仪表热点并保存 Wi-Fi 预设） | `v1.1.4+` | 新增雅迪 CarPlay 实验档、Wi-Fi 热点密码推算、高德电动车路线屏幕镜像直投与 BLE 整车遥测（电量/车速/CSV）。[适配说明](docs/yadea-adaptation.md) |
 | **极核** · AE4 MAX2+ 6.2 寸 | 实车验证 | 仪表 Wi-Fi（独立原版 PXC H.264）（IP：自动查找（可改手动）） | 无需（不出画时可用极核 App 辅助唤醒后划掉） | `v1.0.4+` | 1024×480 最高 25 FPS，已确认实车出画、锁屏继续更新及 BMS 电池卡片合成。 [连接步骤](docs/dashboards/README.md#极核全系仪表) |
 | **极核** · AE6 Pro、AE4i Pro+、AE5i / AE5i Pro（6.2 寸） | 已有适配 | 仪表 Wi-Fi（PXC H.264 2048×968 协商）（IP：自动查找（可改手动）） | 无需（退出极核官方投屏） | `v1.0.10+` | AE6 Pro 支持车把按键透传；1.0.8 修复 AE4i Pro+ 早期断连，1.0.11 修正 AE5i Pro 初始画布。 [按键与协议](docs/zeeho-ae6-handlebar-keys.md) |
 | **极核** · AE2 Pro 5 寸、SE+ 5/5.5 寸 | 实车出画 | 仪表 Wi-Fi（PXC H.264）（IP：自动查找 / 192.168.0.1） | 无需（退出极核官方投屏） | `v1.0.5+` | 已有贡献者单台实车出画反馈；SE+ 支持 1600×770 或 800×480 画布及可选直传实验开关。 [实现范围](docs/zeeho-seplus-experimental.md) |
@@ -162,7 +163,7 @@ iPhone 和接收设备连同一 Wi-Fi。在「当前输出」选择浏览器，�
 ## 其他输出方式
 
 - **无线 CarLife**：车机与 iPhone 连同一 Wi-Fi → CarWithin 选 `CarLife`（IP 留空自动发现） → 打开车机 CarLife → 启动本机 CarPlay。支持画面（最高 H.264 1080p@30）与触控，声音走蓝牙。
-- **两轮仪表** 请先核对[分车型启动顺序](docs/dashboards/README.md)。
+- **两轮仪表** 请先核对[分车型启动顺序](docs/dashboards/README.md)；雅迪 5/6/7 寸仪表（实验）见 [雅迪适配说明](docs/yadea-adaptation.md)。
 
 <details>
 <summary>实验性 CarLink、AirPlay 与可选 BMS 电池卡片</summary>

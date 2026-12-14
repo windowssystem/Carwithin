@@ -148,6 +148,8 @@ private val instrumentBrands = listOf(
     "张雪" to listOf(InstrumentModel.ZXMOTO_820R, InstrumentModel.ZXMOTO_500RR_2025, InstrumentModel.ZXMOTO_500RR_2026),
     "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450R_2024, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
+    "天鹰" to listOf(InstrumentModel.TIANYING_TA150),
+    "雅迪" to listOf(InstrumentModel.YADEA),
 )
 
 class MainActivity : ComponentActivity() {
@@ -233,6 +235,49 @@ class MainActivity : ComponentActivity() {
             easyConnBlePermissions.launch(missing.toTypedArray())
         }
     }
+    private var pendingEryaBleConnect: EryaBleLink.Device? = null
+    private var pendingEryaBleShowAll = false
+    private var wifiPrompt by mutableStateOf(false)
+    private var pendingWifiConnect: (() -> Unit)? = null
+    private val eryaBlePermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val connectTarget = pendingEryaBleConnect
+        val showAll = pendingEryaBleShowAll
+        pendingEryaBleConnect = null
+        pendingEryaBleShowAll = false
+        if (connectTarget != null) {
+            if (EryaBleLink.hasPermissions(this, scan = false)) connectEryaBle(connectTarget)
+            else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            if (EryaBleLink.hasPermissions(this, scan = true)) projection?.scanEryaBle(showAll)
+            else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun scanEryaBle(showAll: Boolean = false) {
+        val missing = EryaBleLink.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.scanEryaBle(showAll) else {
+            pendingEryaBleConnect = null
+            pendingEryaBleShowAll = showAll
+            eryaBlePermissions.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun wifiEnabled(): Boolean =
+        (applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)?.isWifiEnabled == true
+
+    private fun connectEryaBle(device: EryaBleLink.Device) {
+        if (!wifiEnabled()) {
+            pendingWifiConnect = { connectEryaBle(device) }
+            wifiPrompt = true
+            return
+        }
+        val missing = EryaBleLink.permissions(scan = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) projection?.connectEryaBle(device) else {
+            pendingEryaBleConnect = device
+            pendingEryaBleShowAll = false
+            eryaBlePermissions.launch(missing.toTypedArray())
+        }
+    }
     private var pendingVehicleScan = false
     private var restoreBatteryAfterPermission = false
     private fun performBatteryScan() {
@@ -302,6 +347,11 @@ class MainActivity : ComponentActivity() {
         honorAdapterNeedsHost = LocalCarLifeHost.honorAdapterNeedsSeparateHost { name ->
             runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
         }
+        if (!wifiPrompt && pendingWifiConnect != null) {
+            val action = pendingWifiConnect
+            pendingWifiConnect = null
+            if (wifiEnabled()) action?.invoke()
+        }
         runCarLifeShortcut()
     }
 
@@ -323,11 +373,21 @@ class MainActivity : ComponentActivity() {
 
     private fun startLocalCarLife(service: ProjectionService) {
         val host = selectedHost
-        if (!service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) return
+        // Wi-Fi Direct / LocalOnlyHotspot (Erya BLE provisioning) are rejected while the app is
+        // in the background, so keep CarWithin foreground until the instrument link is ready.
+        val deferHost = host != null && service.state.value.model.usesEryaBle
+        if (deferHost) {
+            service.setPendingHostLaunch { host?.launch(this, service::record) }
+        }
+        if (!service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
+            if (deferHost) service.setPendingHostLaunch(null)
+            return
+        }
         service.setFullAmapPending(fullAmapEnabled)
         if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
         if (host == LocalCarLifeHost.XIAOMI && fullAmapEnabled) warmUpAmapForXiaomi()
         if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
+        else if (deferHost) service.record("等待领骑仪表配网完成后自动打开 ${host.title}")
         else host.launch(this, service::record)
     }
 
@@ -816,6 +876,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (wifiPrompt) {
+            AlertDialog(
+                onDismissRequest = { wifiPrompt = false; pendingWifiConnect = null },
+                title = { Text("需要开启 Wi-Fi") },
+                text = {
+                    Text("领骑蓝牙配网需要手机 Wi-Fi 处于开启状态（无需连接任何网络，也不要开启个人热点）。开启 Wi-Fi 后返回本应用会自动继续连接。")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        wifiPrompt = false
+                        open("", if (Build.VERSION.SDK_INT >= 29) android.provider.Settings.Panel.ACTION_WIFI
+                            else android.provider.Settings.ACTION_WIFI_SETTINGS)
+                    }) { Text("去开启") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { wifiPrompt = false; pendingWifiConnect = null }) { Text("取消") }
+                },
+            )
+        }
         result?.let { detail ->
             AlertDialog(
                 onDismissRequest = { result = null },
@@ -1091,6 +1170,10 @@ class MainActivity : ComponentActivity() {
                         state.connected -> state.output
                         state.model.is500rr -> "退出原厂投屏，手机加入仪表 Wi-Fi，再到连接设置核对网关。"
                         state.model == InstrumentModel.ZONGSHEN_RC401 -> "让仪表加入手机热点，再到连接设置填写仪表 IP。"
+                        state.model == InstrumentModel.TIANYING_TA150 ->
+                            "打开仪表蓝牙并进入手机互联页面，在连接设置点击扫描并选择仪表蓝牙（如 BXEY_XXXX）。应用会像「领骑摩托」一样自动通过蓝牙下发热点并启动 Erya H.264 投屏（11111/11113）。"
+                        state.model == InstrumentModel.YADEA ->
+                            "先在系统 Wi-Fi 中加入雅迪仪表热点（名称以 YD 开头、ICM 结尾），再进入连接设置点击「使用当前 Wi-Fi 热点（AP）」。应用通过 TCP 8888 握手与心跳，并按仪表协商的尺寸经 UDP 8889 投送 JPEG 画面。"
                         else -> "让仪表进入投屏模式，再到连接设置扫描并选择仪表。"
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -1220,7 +1303,7 @@ class MainActivity : ComponentActivity() {
                 Setting(Icons.Outlined.Share, Indigo, "使用当前 Wi-Fi 热点（AP）", enabled = gateway.isNotBlank()) {
                     service.connectInstrumentAp(gateway)
                 }
-            } else if (!state.connected && !state.connecting && !state.model.usesEasyConnBle) {
+            } else if (!state.connected && !state.connecting && !state.model.usesEasyConnBle && !state.model.usesEryaBle) {
                 Rule()
                 Setting(Icons.Outlined.Search, Blue, "扫描仪表", onClick = ::scan)
                 Rule()
@@ -1229,6 +1312,12 @@ class MainActivity : ComponentActivity() {
                 })
                 if (state.showAllP2pDevices) {
                     Text("请核对设备名称和 MAC 地址，再选择与当前输出型号对应的仪表。",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state.model == InstrumentModel.YADEA) {
+                    Text("请先在系统 Wi-Fi 中加入雅迪仪表热点（名称以 YD 开头、ICM 结尾），再点击下方按钮连接。",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1265,6 +1354,7 @@ class MainActivity : ComponentActivity() {
         }
         if (state.model.usesThinkerRide) ThinkerRideDashboard(service, state)
         if (state.model.usesEasyConnBle) EasyConnBleDashboard(service, state)
+        if (state.model.usesEryaBle) EryaBleDashboard(service, state)
         Group("投屏") {
             Text(state.output, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             Rule()
@@ -1353,6 +1443,50 @@ class MainActivity : ComponentActivity() {
                     Rule()
                     Setting(Icons.Outlined.Share, Indigo, device.name, device.address) {
                         connectEasyConnBle(device)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun EryaBleDashboard(service: ProjectionService, state: ProjectionState) {
+        val scan by service.eryaBleScanner.state.collectAsState()
+        val remembered = state.eryaBleDevice
+        Group("领骑摩托蓝牙配网") {
+            Text("保持蓝牙与 Wi-Fi 开启，关闭系统个人热点，并让仪表停留在手机互联页面。点击仪表蓝牙（如 BXEY_XXXX）后会自动通过 BLE 通知仪表连接本机热点，再读取仪表 IP 启动 Erya H.264 投屏。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            if (remembered != null) {
+                Rule()
+                Setting(Icons.Outlined.CheckCircle, Blue,
+                    if (state.connected) "已连接 ${remembered.name}" else "重连 ${remembered.name}",
+                    remembered.address,
+                    enabled = !state.connected && !state.connecting,
+                    chevron = !state.connected && !state.connecting) {
+                    connectEryaBle(remembered)
+                }
+            }
+            if (!state.connected && !state.connecting) {
+                Rule()
+                Setting(Icons.Outlined.Search, Blue, "扫描领骑仪表蓝牙", enabled = !scan.scanning) {
+                    scanEryaBle(state.showAllP2pDevices)
+                }
+                Rule()
+                Setting(Icons.Outlined.Settings, Gray, "显示全部附近蓝牙设备", trailing = {
+                    Switch(state.showAllP2pDevices, onCheckedChange = service::setShowAllP2pDevices)
+                })
+                if (scan.scanning) {
+                    Rule()
+                    Setting(Icons.Outlined.Close, Red, "停止蓝牙扫描") { service.eryaBleScanner.stop() }
+                }
+                if (scan.status.isNotEmpty()) {
+                    Text(scan.status, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                scan.devices.forEach { device ->
+                    Rule()
+                    Setting(Icons.Outlined.Share, Indigo, device.name, device.address) {
+                        connectEryaBle(device)
                     }
                 }
             }

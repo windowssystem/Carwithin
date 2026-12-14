@@ -41,8 +41,15 @@ internal enum class CarLifeResolutionMode(val title: String, val note: String) {
 private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
 
 internal fun defaultCarLifeResolutionMode(model: InstrumentModel): CarLifeResolutionMode =
-    if (model == InstrumentModel.CFMOTO_800MTX) CarLifeResolutionMode.INSTRUMENT_SMOOTH
+    if (model == InstrumentModel.CFMOTO_800MTX || model == InstrumentModel.TIANYING_TA150) CarLifeResolutionMode.INSTRUMENT_SMOOTH
     else DEFAULT_CARLIFE_RESOLUTION_MODE
+
+/** TA150 为竖屏仪表：忽略其他车型留下的横屏画布选项，始终按竖屏比例请求 CarLife 画布。 */
+internal fun portraitResolutionMode(model: InstrumentModel, mode: CarLifeResolutionMode): CarLifeResolutionMode =
+    if (model == InstrumentModel.TIANYING_TA150 &&
+        mode != CarLifeResolutionMode.INSTRUMENT_SMOOTH &&
+        mode != CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL) defaultCarLifeResolutionMode(model)
+    else mode
 
 internal fun proportionalCanvasSize(
     sourceWidth: Int,
@@ -128,6 +135,7 @@ internal data class ProjectionState(
     val vehicleLabel: String = "",
     val thinkerRideDevice: ThinkerRideBle.Device? = null,
     val easyConnBleDevice: EasyConnBleLink.Device? = null,
+    val eryaBleDevice: EryaBleLink.Device? = null,
 )
 
 class ProjectionService : Service() {
@@ -275,6 +283,10 @@ class ProjectionService : Service() {
     internal val thinkerRideScanner by lazy { ThinkerRideBle.Scanner(this) }
     internal val easyConnBleScanner by lazy { EasyConnBleLink.Scanner(this) }
     private var easyConnBleLink: EasyConnBleLink? = null
+    internal val eryaBleScanner by lazy { EryaBleLink.Scanner(this) }
+    private var eryaBleLink: EryaBleLink? = null
+    /** Host launch deferred until the Erya BLE provisioning finishes (needs a foreground app). */
+    private var pendingHostLaunch: (() -> Unit)? = null
     private var route: P2pController.Route? = null
     private var apRoute = false
     private var source: CarLifeSession? = null
@@ -300,8 +312,9 @@ class ProjectionService : Service() {
             else InstrumentModel.entries.find { it.name == savedName }
         val initialModel = savedModel ?: state.value.model
         val savedResKey = settings.getString("carlife_resolution_mode", null)
-        val savedResMode = CarLifeResolutionMode.entries.find { it.name == savedResKey }
-            ?: defaultCarLifeResolutionMode(initialModel)
+        val savedResMode = portraitResolutionMode(initialModel,
+            CarLifeResolutionMode.entries.find { it.name == savedResKey }
+                ?: defaultCarLifeResolutionMode(initialModel))
         val (phoneW, phoneH) = phoneScreenSize()
         val (canvasW, canvasH) = resolveCarLifeCanvas(savedResMode, initialModel, phoneW, phoneH)
         mutableState.update {
@@ -318,6 +331,9 @@ class ProjectionService : Service() {
                 },
                 easyConnBleDevice = settings.getString("easyconn_ble_address", null)?.let { address ->
                     EasyConnBleLink.Device(address, settings.getString("easyconn_ble_name", "EasyConn") ?: "EasyConn")
+                },
+                eryaBleDevice = settings.getString("erya_ble_address", null)?.let { address ->
+                    EryaBleLink.Device(address, settings.getString("erya_ble_name", "领骑仪表") ?: "领骑仪表")
                 })
         }
         vehicleBle = NinebotVehicleBle(this, ::record, ::vehicleNavigationChanged)
@@ -326,7 +342,7 @@ class ProjectionService : Service() {
             override fun log(message: String) = record(message)
             override fun peers(peers: List<WifiP2pDevice>) = mutableState.update { it.copy(peers = peers) }
             override fun route(next: P2pController.Route?) {
-                if (apRoute || state.value.model.usesEasyConnBle || !state.value.model.isInstrument) return
+                if (apRoute || state.value.model.usesEasyConnBle || state.value.model.usesEryaBle || !state.value.model.isInstrument) return
                 if (next != route) stopOutput()
                 route = next
                 mutableState.update { it.copy(
@@ -347,7 +363,7 @@ class ProjectionService : Service() {
                 }
             }
             override fun connectionStatus(message: String, connecting: Boolean) {
-                if (apRoute || state.value.model.usesEasyConnBle || !state.value.model.isInstrument) return
+                if (apRoute || state.value.model.usesEasyConnBle || state.value.model.usesEryaBle || !state.value.model.isInstrument) return
                 mutableState.update { it.copy(connection = message, connecting = connecting) }
             }
         })
@@ -370,7 +386,7 @@ class ProjectionService : Service() {
     }
 
     internal fun scan() {
-        if (state.value.model.isInstrument && !apRoute) p2p.scan()
+        if (state.value.model.isInstrument && !apRoute && !state.value.model.usesEryaBle) p2p.scan()
     }
 
     internal fun setShowAllP2pDevices(enabled: Boolean) {
@@ -383,9 +399,10 @@ class ProjectionService : Service() {
         if (state.value.model == model) return
         if (state.value.model.usesThinkerRide) thinkerRideScanner.stop()
         if (state.value.model.usesEasyConnBle) easyConnBleScanner.stop()
+        if (state.value.model.usesEryaBle) eryaBleScanner.stop()
         val mode = if (settings.getString("carlife_resolution_mode", null) == null) {
             defaultCarLifeResolutionMode(model)
-        } else state.value.resolutionMode
+        } else portraitResolutionMode(model, state.value.resolutionMode)
         val (canvasW, canvasH) = resolvedCanvasFor(mode, model)
         mutableState.update {
             it.copy(model = model, resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
@@ -470,6 +487,76 @@ class ProjectionService : Service() {
         link.start()
     }
 
+    internal fun scanEryaBle(includeAllNamed: Boolean = false) {
+        if (state.value.model.usesEryaBle && !state.value.connecting && !state.value.connected) {
+            eryaBleScanner.start(includeAllNamed)
+        }
+    }
+
+    internal fun setPendingHostLaunch(action: (() -> Unit)?) {
+        pendingHostLaunch = action
+    }
+
+    private fun launchPendingHost() {
+        val action = pendingHostLaunch ?: return
+        pendingHostLaunch = null
+        action()
+    }
+
+    internal fun connectEryaBle(device: EryaBleLink.Device) {
+        if (!state.value.model.usesEryaBle || state.value.connecting || route != null) return
+        eryaBleScanner.stop()
+        settings.edit()
+            .putString("erya_ble_address", device.address)
+            .putString("erya_ble_name", device.name)
+            .apply()
+        mutableState.update { it.copy(eryaBleDevice = device, connecting = true, connected = false) }
+        eryaBleLink?.close()
+        lateinit var link: EryaBleLink
+        link = EryaBleLink(
+            context = applicationContext,
+            device = device,
+            onStatus = { message, connecting ->
+                if (eryaBleLink === link) {
+                    mutableState.update { it.copy(connection = message, connecting = connecting) }
+                }
+            },
+            onLog = ::record,
+            onRoute = { next ->
+                if (eryaBleLink !== link) return@EryaBleLink
+                if (next != route) stopOutput()
+                apRoute = false
+                route = next
+                mutableState.update {
+                    it.copy(
+                        connected = true,
+                        connecting = false,
+                        connection = "已连接 ${device.name} (${next.remote().hostAddress})",
+                    )
+                }
+                if (autoOutput) startOutput(false)
+                launchPendingHost()
+            },
+            onFailed = { reason ->
+                if (eryaBleLink !== link) return@EryaBleLink
+                eryaBleLink = null
+                pendingHostLaunch = null
+                stopOutput()
+                route = null
+                mutableState.update {
+                    it.copy(
+                        connected = false,
+                        connecting = false,
+                        connection = reason,
+                        output = if (autoOutput) "等待连接仪表" else it.output,
+                    )
+                }
+            },
+        )
+        eryaBleLink = link
+        link.start()
+    }
+
     internal fun connect(device: WifiP2pDevice) {
         val current = state.value
         if (!current.model.matchesP2p(device.deviceName, current.showAllP2pDevices)) return
@@ -482,6 +569,17 @@ class ProjectionService : Service() {
     }
 
     internal fun disconnect() {
+        val eryaLink = eryaBleLink
+        if (eryaLink != null) {
+            eryaBleLink = null
+            pendingHostLaunch = null
+            eryaLink.close()
+            stopOutput()
+            apRoute = false
+            route = null
+            mutableState.update { it.copy(connected = false, connecting = false, connection = "仪表未连接") }
+            return
+        }
         val bleLink = easyConnBleLink
         if (bleLink != null) {
             easyConnBleLink = null
@@ -670,9 +768,10 @@ class ProjectionService : Service() {
         } else null
         val fullAmap = Build.VERSION.SDK_INT >= 29 &&
             getSharedPreferences("android_navigation", MODE_PRIVATE).getBoolean("full_amap", false)
-        val usesPortraitDefault = state.value.model == InstrumentModel.CFMOTO_800MTX
+        val usesPortraitDefault = state.value.model == InstrumentModel.CFMOTO_800MTX ||
+            state.value.model == InstrumentModel.TIANYING_TA150
         val (preferredWidth, preferredHeight) = if (fullAmap || usesPortraitDefault) {
-            resolvedCanvasFor(state.value.resolutionMode)
+            resolvedCanvasFor(portraitResolutionMode(state.value.model, state.value.resolutionMode))
         } else if (state.value.model == InstrumentModel.VOGE_SR250GT || state.value.model.is500rr) {
             val profile = checkNotNull(state.value.model.profile)
             profile.width() to profile.height()
@@ -719,6 +818,25 @@ class ProjectionService : Service() {
     }
 
     private fun prepareInstrument(canReconnect: Boolean) {
+        if (state.value.model.usesEryaBle) {
+            if (route != null) {
+                startOutput(false)
+                launchPendingHost()
+                return
+            }
+            val saved = state.value.eryaBleDevice
+            val canBleReconnect = canReconnect && EryaBleLink.hasPermissions(this, scan = false)
+            val message = when {
+                state.value.connecting -> "正在通过蓝牙与领骑仪表配网…"
+                saved == null -> "请先在输出设置中扫描并连接领骑仪表蓝牙"
+                !canBleReconnect -> "请在输出设置中授权蓝牙与 Wi-Fi 权限后连接仪表"
+                else -> "正在自动通过蓝牙重连 ${saved.name}…"
+            }
+            mutableState.update { it.copy(output = message) }
+            record("CarLife 自动输出 · $message")
+            if (saved != null && canBleReconnect && !state.value.connecting) connectEryaBle(saved)
+            return
+        }
         if (state.value.model.usesEasyConnBle) {
             if (route != null) {
                 startOutput(false)
@@ -774,12 +892,13 @@ class ProjectionService : Service() {
     private fun finishSource(session: CarLifeSession, message: String) {
         if (source !== session) return
         source = null
+        pendingHostLaunch = null
         stopBrowser()
         autoOutput = false
         endVehicleNavigation()
         if (!state.value.testPattern) {
             stopOutput()
-            if (easyConnBleLink != null || state.value.model == InstrumentModel.ZONGSHEN_RC401 && apRoute) disconnect()
+            if (easyConnBleLink != null || eryaBleLink != null || state.value.model == InstrumentModel.ZONGSHEN_RC401 && apRoute) disconnect()
             mutableState.update { it.copy(output = "投屏已停止") }
         }
         session.close()
@@ -894,6 +1013,7 @@ class ProjectionService : Service() {
             testPattern = testPattern,
             output = when {
                 model == InstrumentModel.NINEBOT_JPEG -> "等待九号 4.3 寸仪表回应…"
+                model == InstrumentModel.YADEA -> "正在连接雅迪仪表…"
                 model.usesThinkerRide -> "正在连接仪表蓝牙，请在仪表上确认配对并长按向上键（UP）"
                 testPattern -> "正在发送动态测试图"
                 else -> "等待 CarLife 画面"
@@ -909,7 +1029,7 @@ class ProjectionService : Service() {
         autoOutput = false
         endVehicleNavigation()
         stopOutput()
-        if (easyConnBleLink != null) disconnect()
+        if (easyConnBleLink != null || eryaBleLink != null) disconnect()
     }
 
     private fun endVehicleNavigation() {
@@ -1095,6 +1215,10 @@ class ProjectionService : Service() {
         easyConnBleScanner.stop()
         easyConnBleLink?.close()
         easyConnBleLink = null
+        eryaBleScanner.stop()
+        eryaBleLink?.close()
+        eryaBleLink = null
+        pendingHostLaunch = null
         batteryHistory.stop()
         stopBrowser()
         xiaoha.stop()

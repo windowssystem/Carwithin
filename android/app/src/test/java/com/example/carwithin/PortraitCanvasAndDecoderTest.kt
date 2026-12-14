@@ -37,6 +37,11 @@ class PortraitCanvasAndDecoderTest {
         assertEquals(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, defaultCarLifeResolutionMode(InstrumentModel.ZONGSHEN_RT150E))
         assertEquals(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, defaultCarLifeResolutionMode(InstrumentModel.KOVE_800X_HARD))
         assertEquals(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, defaultCarLifeResolutionMode(InstrumentModel.NINEBOT_FIVE))
+        assertEquals(CarLifeResolutionMode.INSTRUMENT_SMOOTH, defaultCarLifeResolutionMode(InstrumentModel.TIANYING_TA150))
+        assertEquals(CarLifeResolutionMode.INSTRUMENT_SMOOTH,
+            portraitResolutionMode(InstrumentModel.TIANYING_TA150, CarLifeResolutionMode.HD_720))
+        assertEquals(CarLifeResolutionMode.HD_720,
+            portraitResolutionMode(InstrumentModel.CFMOTO_800MTX, CarLifeResolutionMode.HD_720))
 
         assertEquals(
             672 to 1104,
@@ -45,6 +50,14 @@ class PortraitCanvasAndDecoderTest {
         assertEquals(
             1080 to 1776,
             resolveCarLifeCanvas(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, InstrumentModel.CFMOTO_800MTX, 1080, 2400),
+        )
+        assertEquals(
+            664 to 1104,
+            resolveCarLifeCanvas(CarLifeResolutionMode.INSTRUMENT_SMOOTH, InstrumentModel.TIANYING_TA150, 1080, 2400),
+        )
+        assertEquals(
+            480 to 800,
+            InstrumentModel.TIANYING_TA150.profile!!.let { it.width() to it.height() },
         )
         assertEquals(
             1280 to 720,

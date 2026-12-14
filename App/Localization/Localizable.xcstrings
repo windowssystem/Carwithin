@@ -26588,6 +26588,2842 @@
           }
         }
       }
+    },
+    "只读实时帧；沿用已验证的 ANT 通道。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only live frames using the existing ANT channel."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读实时帧；沿用已验证的 ANT 通道。"
+          }
+        }
+      }
+    },
+    "检测到春风仪表自动启动": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start automatically when a CFMOTO instrument is detected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到春风仪表自动启动"
+          }
+        }
+      }
+    },
+    "默认关闭。当前仅支持春风 5/6.2 寸：App 在前台、未运行且不在设置页面时，核对 PXC 投屏探测应答后启动。需先加入仪表 Wi-Fi 并填好本机 CarPlay 网络设置；不是后台唤醒。手动停止后，当前地址不再自动启动，可关闭再开启此开关重试。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default. CFMOTO 5/6.2-inch only: while the app is in the foreground, stopped and outside Settings, a valid PXC response can start local CarPlay. Join the instrument Wi-Fi and configure CarPlay first. This does not wake the app in the background. After stopping manually, toggle this option off and on to retry on the same address."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认关闭。当前仅支持春风 5/6.2 寸：App 在前台、未运行且不在设置页面时，核对 PXC 投屏探测应答后启动。需先加入仪表 Wi-Fi 并填好本机 CarPlay 网络设置；不是后台唤醒。手动停止后，当前地址不再自动启动，可关闭再开启此开关重试。"
+          }
+        }
+      }
+    },
+    "雅迪": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪"
+          }
+        }
+      }
+    },
+    "雅迪 5/6/7 寸": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea 5/6/7-inch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪 5/6/7 寸"
+          }
+        }
+      }
+    },
+    "雅迪仪表连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea Dashboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪仪表连接"
+          }
+        }
+      }
+    },
+    "正在连接雅迪仪表…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting to Yadea dashboard…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接雅迪仪表…"
+          }
+        }
+      }
+    },
+    "雅迪解码恢复": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea decode recovery"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪解码恢复"
+          }
+        }
+      }
+    },
+    "雅迪解码恢复：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea decode recovery: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪解码恢复：{1}"
+          }
+        }
+      }
+    },
+    "雅迪连接失败：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea connection failed: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪连接失败：{1}"
+          }
+        }
+      }
+    },
+    "雅迪仪表拒绝请求（NRC {1}）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea dashboard rejected request (NRC {1})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪仪表拒绝请求（NRC {1}）"
+          }
+        }
+      }
+    },
+    "请输入有效的雅迪仪表 IPv4 地址，与本机 IP 不同。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid Yadea dashboard IPv4 address different from this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的雅迪仪表 IPv4 地址，与本机 IP 不同。"
+          }
+        }
+      }
+    },
+    "请输入 1–65535 范围内的雅迪控制和画面端口。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter Yadea control and video ports between 1 and 65535."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 1–65535 范围内的雅迪控制和画面端口。"
+          }
+        }
+      }
+    },
+    "在系统 WLAN 加入雅迪仪表热点（YD…ICM），打开仪表投屏后再启动本机 CarPlay。画面自动按仪表协商尺寸输出，操作在 iPhone 上完成。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join the Yadea dashboard Wi-Fi hotspot (YD…ICM) in System Settings, open dashboard projection, then start CarPlay. Resolution and FPS negotiate automatically; control stays on iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在系统 WLAN 加入雅迪仪表热点（YD…ICM），打开仪表投屏后再启动本机 CarPlay。画面自动按仪表协商尺寸输出，操作在 iPhone 上完成。"
+          }
+        }
+      }
+    },
+    "画面 UDP 端口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video UDP Port"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面 UDP 端口"
+          }
+        }
+      }
+    },
+    "推算雅迪热点与密码": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derive Yadea Hotspot & Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推算雅迪热点与密码"
+          }
+        }
+      }
+    },
+    "跟随仪表协商 · JPEG · UDP 8889": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negotiated with dashboard · JPEG · UDP 8889"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随仪表协商 · JPEG · UDP 8889"
+          }
+        }
+      }
+    },
+    "连接雅迪仪表时会自动协商分辨率与帧率（回退 800×480 @ 10 FPS），支持锁屏继续更新与 BMS 电池卡片叠加。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolution and frame rate are negotiated automatically (fallback 800×480 @ 10 FPS). Supports lock-screen updates and BMS battery card overlay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接雅迪仪表时会自动协商分辨率与帧率（回退 800×480 @ 10 FPS），支持锁屏继续更新与 BMS 电池卡片叠加。"
+          }
+        }
+      }
+    },
+    "仪表已连接 · {1}×{2} @ {3} FPS，等待 CarPlay 画面…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dashboard connected · {1}×{2} @ {3} FPS, waiting for CarPlay video…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仪表已连接 · {1}×{2} @ {3} FPS，等待 CarPlay 画面…"
+          }
+        }
+      }
+    },
+    "正在投屏 · {1}×{2} · JPEG · {3} FPS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casting · {1}×{2} · JPEG · {3} FPS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在投屏 · {1}×{2} · JPEG · {3} FPS"
+          }
+        }
+      }
+    },
+    "雅迪 JPEG 转码使用 CPU，锁屏后继续更新画面（上限 80 KiB）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea JPEG encoding uses CPU and continues updating while locked (80 KiB limit)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪 JPEG 转码使用 CPU，锁屏后继续更新画面（上限 80 KiB）"
+          }
+        }
+      }
+    },
+    "雅迪 UDP 发送缓冲区繁忙，已跳过一帧：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea UDP send buffer busy, skipped one frame: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪 UDP 发送缓冲区繁忙，已跳过一帧：{1}"
+          }
+        }
+      }
+    },
+    "雅迪窗口 %.1f 秒：发送 %.1f FPS，JPEG 平均 %.1f / 最大 %.1f KiB，跳过 %d 帧": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea window %.1f s: %.1f FPS, JPEG avg %.1f / max %.1f KiB, skipped %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪窗口 %.1f 秒：发送 %.1f FPS，JPEG 平均 %.1f / 最大 %.1f KiB，跳过 %d 帧"
+          }
+        }
+      }
+    },
+    "自动取网关": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto gateway"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动取网关"
+          }
+        }
+      }
+    },
+    "热点与端口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hotspot & Ports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热点与端口"
+          }
+        }
+      }
+    },
+    "如何获取热点密码": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to get the hotspot password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何获取热点密码"
+          }
+        }
+      }
+    },
+    "参考最低仪表固件：5 寸 ≥ 1.44、6 寸 ≥ 1.28、7 寸 ≥ 1.94。iOS 不支持 Wi-Fi Direct，请在系统「设置 → 无线局域网」手动加入仪表 AP 热点（YD…ICM），并在「Wi-Fi 与网络」保存同一热点名称与密码后启动 CarPlay。IP 留空时自动尝试同网段 .1（默认 192.168.7.1）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference minimum dashboard firmware: 5-inch ≥ 1.44, 6-inch ≥ 1.28, 7-inch ≥ 1.94. iOS has no Wi-Fi Direct; join the dashboard AP hotspot (YD…ICM) in System Settings → Wi-Fi and save the same credentials in Wi-Fi & Network before starting CarPlay. Leave IP blank to try subnet .1 (default 192.168.7.1)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参考最低仪表固件：5 寸 ≥ 1.44、6 寸 ≥ 1.28、7 寸 ≥ 1.94。iOS 不支持 Wi-Fi Direct，请在系统「设置 → 无线局域网」手动加入仪表 AP 热点（YD…ICM），并在「Wi-Fi 与网络」保存同一热点名称与密码后启动 CarPlay。IP 留空时自动尝试同网段 .1（默认 192.168.7.1）。"
+          }
+        }
+      }
+    },
+    "雅迪仪表使用 TCP 8888 控制握手与 1 Hz 心跳、UDP 8889 分片传输 JPEG 画面（单帧上限 80 KiB），分辨率和帧率由仪表自动协商。声音沿用 iPhone 或车辆蓝牙媒体音频，操作在 iPhone 上完成。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea dashboards use TCP 8888 for control/1 Hz heartbeat and UDP 8889 for fragmented JPEG frames (80 KiB limit), with automatic resolution/FPS negotiation. Audio stays on iPhone or vehicle Bluetooth; touch stays on iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪仪表使用 TCP 8888 控制握手与 1 Hz 心跳、UDP 8889 分片传输 JPEG 画面（单帧上限 80 KiB），分辨率和帧率由仪表自动协商。声音沿用 iPhone 或车辆蓝牙媒体音频，操作在 iPhone 上完成。"
+          }
+        }
+      }
+    },
+    "如果不知道 YD…ICM 热点的密码，可点上方「推算雅迪热点与密码」，输入车辆蓝牙 MAC 地址（如 AA:01:02:03:04:05）即可自动算出热点名称与 Yadea@… 密码并一键保存为 Wi-Fi 预设。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you do not know the YD…ICM hotspot password, tap Derive Yadea Hotspot & Password above and enter the vehicle's Bluetooth MAC (e.g. AA:01:02:03:04:05) to compute the SSID and Yadea@… password and save it as a Wi-Fi preset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果不知道 YD…ICM 热点的密码，可点上方「推算雅迪热点与密码」，输入车辆蓝牙 MAC 地址（如 AA:01:02:03:04:05）即可自动算出热点名称与 Yadea@… 密码并一键保存为 Wi-Fi 预设。"
+          }
+        }
+      }
+    },
+    "输入车辆蓝牙 MAC 地址（6 段十六进制，例如 AA:01:02:03:04:05）；或留空蓝牙 MAC，填写热点名称（YD…ICM）与热点 BSSID。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the vehicle Bluetooth MAC (6 hex bytes, e.g. AA:01:02:03:04:05), or leave it blank and enter the hotspot SSID (YD…ICM) and BSSID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入车辆蓝牙 MAC 地址（6 段十六进制，例如 AA:01:02:03:04:05）；或留空蓝牙 MAC，填写热点名称（YD…ICM）与热点 BSSID。"
+          }
+        }
+      }
+    },
+    "车辆蓝牙 MAC（例如 AA:01:02:03:04:05）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle BLE MAC (e.g. AA:01:02:03:04:05)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车辆蓝牙 MAC（例如 AA:01:02:03:04:05）"
+          }
+        }
+      }
+    },
+    "可选：热点名称（YD…ICM）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: Hotspot SSID (YD…ICM)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选：热点名称（YD…ICM）"
+          }
+        }
+      }
+    },
+    "可选：热点 BSSID（例如 AA:BB:CC:DD:EE:FF）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional: Hotspot BSSID (e.g. AA:BB:CC:DD:EE:FF)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选：热点 BSSID（例如 AA:BB:CC:DD:EE:FF）"
+          }
+        }
+      }
+    },
+    "计算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计算"
+          }
+        }
+      }
+    },
+    "格式不正确": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid Format"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式不正确"
+          }
+        }
+      }
+    },
+    "蓝牙 MAC 需要 6 段十六进制，例如 AA:01:02:03:04:05。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth MAC must have 6 hex bytes, e.g. AA:01:02:03:04:05."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙 MAC 需要 6 段十六进制，例如 AA:01:02:03:04:05。"
+          }
+        }
+      }
+    },
+    "缺少输入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing Input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少输入"
+          }
+        }
+      }
+    },
+    "请填写车辆蓝牙 MAC，或者同时填写热点名称与 BSSID。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter either the vehicle Bluetooth MAC, or both hotspot SSID and BSSID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写车辆蓝牙 MAC，或者同时填写热点名称与 BSSID。"
+          }
+        }
+      }
+    },
+    "雅迪热点信息": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea Hotspot Credentials"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪热点信息"
+          }
+        }
+      }
+    },
+    "热点名称（SSID）：{1}\n热点密码：{2}\n默认仪表 IP：{3}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSID: {1}\nPassword: {2}\nDefault Dashboard IP: {3}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热点名称（SSID）：{1}\n热点密码：{2}\n默认仪表 IP：{3}"
+          }
+        }
+      }
+    },
+    "复制密码": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制密码"
+          }
+        }
+      }
+    },
+    "复制密码并保存为 Wi-Fi 预设": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Password & Save Wi-Fi Preset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制密码并保存为 Wi-Fi 预设"
+          }
+        }
+      }
+    },
+    "已保存 Wi-Fi 预设“{1}”，密码已复制": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Wi-Fi preset \"{1}\" and copied password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 Wi-Fi 预设“{1}”，密码已复制"
+          }
+        }
+      }
+    },
+    "雅迪重连失败 {1} 次，请检查仪表 Wi-Fi：{2}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea reconnect failed {1} times; check dashboard Wi-Fi: {2}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪重连失败 {1} 次，请检查仪表 Wi-Fi：{2}"
+          }
+        }
+      }
+    },
+    "雅迪连接中断（{1}），{2} 秒后重试（第 {3}/{4} 次）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea connection lost ({1}); retrying in {2} s ({3}/{4})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪连接中断（{1}），{2} 秒后重试（第 {3}/{4} 次）"
+          }
+        }
+      }
+    },
+    "雅迪连接中断，{1} 秒后重试（{2}/{3}）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea disconnected; retrying in {1} s ({2}/{3})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪连接中断，{1} 秒后重试（{2}/{3}）"
+          }
+        }
+      }
+    },
+    "正在重连雅迪仪表（第 {1}/{2} 次）…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting to Yadea dashboard ({1}/{2})…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重连雅迪仪表（第 {1}/{2} 次）…"
+          }
+        }
+      }
+    },
+    "── 以上为重启前历史日志，完整记录请点下方「导出诊断日志」 ──": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "── Previous session logs above; tap Export Diagnostic Log below for full history ──"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "── 以上为重启前历史日志，完整记录请点下方「导出诊断日志」 ──"
+          }
+        }
+      }
+    },
+    "「导出诊断日志」包含重启前的完整历史记录（最多约 1 MB）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Diagnostic Log includes full history across restarts (up to ~1 MB)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「导出诊断日志」包含重启前的完整历史记录（最多约 1 MB）。"
+          }
+        }
+      }
+    },
+    "已手动触发雅迪仪表立即重连": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual reconnect to Yadea dashboard triggered"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已手动触发雅迪仪表立即重连"
+          }
+        }
+      }
+    },
+    "正在重新连接雅迪仪表…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting to Yadea dashboard…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接雅迪仪表…"
+          }
+        }
+      }
+    },
+    "雅迪持续重连超过 3 分钟仍失败，请检查仪表 Wi-Fi 或点「立即重连仪表」：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea reconnect failed for over 3 minutes; check dashboard Wi-Fi or tap Reconnect Now: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪持续重连超过 3 分钟仍失败，请检查仪表 Wi-Fi 或点「立即重连仪表」：{1}"
+          }
+        }
+      }
+    },
+    "雅迪连接中断（{1}），{2} 秒后重试（第 {3} 次）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea connection lost ({1}); retrying in {2} s (attempt {3})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪连接中断（{1}），{2} 秒后重试（第 {3} 次）"
+          }
+        }
+      }
+    },
+    "雅迪连接中断，{1} 秒后自动重连（第 {2} 次）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea disconnected; reconnecting in {1} s (attempt {2})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪连接中断，{1} 秒后自动重连（第 {2} 次）"
+          }
+        }
+      }
+    },
+    "正在重连雅迪仪表（第 {1} 次）…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting to Yadea dashboard (attempt {1})…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重连雅迪仪表（第 {1} 次）…"
+          }
+        }
+      }
+    },
+    "立即重连仪表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect Dashboard Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即重连仪表"
+          }
+        }
+      }
+    },
+    "已记住雅迪仪表分辨率 {1}×{2}，下次启动将自动 1:1 匹配": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Yadea dashboard resolution {1}×{2} for 1:1 matching next launch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记住雅迪仪表分辨率 {1}×{2}，下次启动将自动 1:1 匹配"
+          }
+        }
+      }
+    },
+    "等待启动 CarPlay · 本机 {1} → 仪表 {2}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for CarPlay · Phone {1} → Dashboard {2}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待启动 CarPlay · 本机 {1} → 仪表 {2}"
+          }
+        }
+      }
+    },
+    "自动启动：已检测到雅迪仪表（{1}:{2}），启动本机 CarPlay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-start: detected Yadea dashboard ({1}:{2}), starting local CarPlay"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动启动：已检测到雅迪仪表（{1}:{2}），启动本机 CarPlay"
+          }
+        }
+      }
+    },
+    "雅迪仪表继续输出，手机预览已暂停": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea dashboard keeps streaming; local phone preview paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪仪表继续输出，手机预览已暂停"
+          }
+        }
+      }
+    },
+    "连接雅迪仪表时会自动协商分辨率与帧率（默认 800×480 @ 10 FPS）并记住用于下次 1:1 点对点输出，支持锁屏继续更新与 BMS 电池卡片叠加。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically negotiates resolution and frame rate (default 800×480 @ 10 FPS) and saves it for 1:1 output on subsequent sessions. Supports lock-screen streaming and BMS overlay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接雅迪仪表时会自动协商分辨率与帧率（默认 800×480 @ 10 FPS）并记住用于下次 1:1 点对点输出，支持锁屏继续更新与 BMS 电池卡片叠加。"
+          }
+        }
+      }
+    },
+    "流畅与便捷": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Performance & Convenience"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流畅与便捷"
+          }
+        }
+      }
+    },
+    "「后台暂停手机预览」可在锁屏或切出 App 后停止手机端本地解码与画中画，降低发热并减少锁屏切换抖动（需保持「锁屏与后台继续运行」开启）。「自动启动」在 App 位于前台且手机已连上雅迪热点时，探测到仪表端口可达后自动启动 CarPlay。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Phone Preview in Background stops local decoding and PiP when locked or backgrounded to reduce heat and lock-screen stutter (requires Keep Running While Locked). Auto-Start launches CarPlay automatically in the foreground when connected to the Yadea hotspot and the dashboard port responds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「后台暂停手机预览」可在锁屏或切出 App 后停止手机端本地解码与画中画，降低发热并减少锁屏切换抖动（需保持「锁屏与后台继续运行」开启）。「自动启动」在 App 位于前台且手机已连上雅迪热点时，探测到仪表端口可达后自动启动 CarPlay。"
+          }
+        }
+      }
+    },
+    "后台暂停手机预览": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause Phone Preview in Background"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台暂停手机预览"
+          }
+        }
+      }
+    },
+    "连上仪表 Wi-Fi 自动启动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Start on Dashboard Wi-Fi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连上仪表 Wi-Fi 自动启动"
+          }
+        }
+      }
+    },
+    "默认关闭。支持春风 5/6.2 寸与雅迪 5/6/7 寸：App 在前台、未运行且不在设置页面时，探测到仪表投屏服务可达后自动启动。需先加入仪表 Wi-Fi 并填好本机 CarPlay 网络设置；不是后台唤醒。手动停止后，当前地址不再自动启动，可关闭再开启此开关重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default. Supports CFMoto 5/6.2-inch and Yadea 5/6/7-inch: while CarWithin is in the foreground, idle, and not in Settings, starts CarPlay automatically once the dashboard casting service responds. Requires joining dashboard Wi-Fi and saving network settings; not a background wake. After a manual stop, auto-start pauses for the current address until toggled off and on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认关闭。支持春风 5/6.2 寸与雅迪 5/6/7 寸：App 在前台、未运行且不在设置页面时，探测到仪表投屏服务可达后自动启动。需先加入仪表 Wi-Fi 并填好本机 CarPlay 网络设置；不是后台唤醒。手动停止后，当前地址不再自动启动，可关闭再开启此开关重试。"
+          }
+        }
+      }
+    },
+    "检测到仪表自动启动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Start When Dashboard Detected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到仪表自动启动"
+          }
+        }
+      }
+    },
+    "可设置全屏地图安全区（地图铺满、仅卡片与按钮避开仪表原车状态栏/P 档）或缩进留黑边裁切。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose either Full-Screen Map Safe Area (map fills the screen while cards and controls dodge stock dashboard OSD bars/P icon) or cropped black margins."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可设置全屏地图安全区（地图铺满、仅卡片与按钮避开仪表原车状态栏/P 档）或缩进留黑边裁切。"
+          }
+        }
+      }
+    },
+    "安全区 {1}×{2}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safe Area {1}×{2}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全区 {1}×{2}"
+          }
+        }
+      }
+    },
+    "全屏地图 {1}×{2}；UI 安全区 {3}×{4}，起点 ({5}, {6})（卡片与按钮自动避让）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full-screen map {1}×{2}; UI safe area {3}×{4} at ({5}, {6}) (cards & controls dodge automatically)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏地图 {1}×{2}；UI 安全区 {3}×{4}，起点 ({5}, {6})（卡片与按钮自动避让）。"
+          }
+        }
+      }
+    },
+    "雅迪原车遮挡预设（顶 48 / 底 72 · 全屏避让）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea OSD Dodge Preset (Top 48 / Bottom 72 · Full Map)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪原车遮挡预设（顶 48 / 底 72 · 全屏避让）"
+          }
+        }
+      }
+    },
+    "避让方式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avoidance Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "避让方式"
+          }
+        }
+      }
+    },
+    "开启后地图背景依然铺满整个屏幕（不留黑边），仅让导航提示条、到达时间卡片和侧边栏避开上下边距；关闭则在边距外留纯黑底。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, maps stay full-bleed with no black bars while turn banners, ETA cards, and the sidebar stay inside the safe margins. When off, areas outside the margins stay black."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后地图背景依然铺满整个屏幕（不留黑边），仅让导航提示条、到达时间卡片和侧边栏避开上下边距；关闭则在边距外留纯黑底。"
+          }
+        }
+      }
+    },
+    "全屏地图安全区（不留黑边）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full-Screen Map Safe Area (No Black Bars)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏地图安全区（不留黑边）"
+          }
+        }
+      }
+    },
+    "完整适应（不裁切）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aspect Fit (No Crop)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整适应（不裁切）"
+          }
+        }
+      }
+    },
+    "竖屏导航裁切（保留顶部提示）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portrait Nav Crop (Keep Top Turn Banner)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "竖屏导航裁切（保留顶部提示）"
+          }
+        }
+      }
+    },
+    "居中裁切铺满": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Center Fill Crop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "居中裁切铺满"
+          }
+        }
+      }
+    },
+    "屏幕镜像直投": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct Screen Mirroring"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏幕镜像直投"
+          }
+        }
+      }
+    },
+    "屏幕镜像直投（高德电动车导航）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct Screen Mirroring (E-Bike Nav)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏幕镜像直投（高德电动车导航）"
+          }
+        }
+      }
+    },
+    "点右侧按钮开始直播，再切到高德/百度电动车模式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the broadcast button on the right, then switch to Amap/Baidu e-bike navigation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点右侧按钮开始直播，再切到高德/百度电动车模式"
+          }
+        }
+      }
+    },
+    "检测到雅迪屏幕镜像启动，自动停止 CarPlay 以释放 TCP 8888": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea screen mirroring started; stopping CarPlay to release TCP 8888"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到雅迪屏幕镜像启动，自动停止 CarPlay 以释放 TCP 8888"
+          }
+        }
+      }
+    },
+    "准备启动雅迪屏幕镜像，先停止当前 CarPlay 会话": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing Yadea screen mirroring; stopping active CarPlay session"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "准备启动雅迪屏幕镜像，先停止当前 CarPlay 会话"
+          }
+        }
+      }
+    },
+    "CarPlay 安全区避让（避开状态栏 / 黄色 P）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay Safe Area (Dodge Status Bar / P Icon)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay 安全区避让（避开状态栏 / 黄色 P）"
+          }
+        }
+      }
+    },
+    "全屏避让": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full-Screen Dodge"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏避让"
+          }
+        }
+      }
+    },
+    "黑边裁切": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Black Margin Crop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑边裁切"
+          }
+        }
+      }
+    },
+    "屏幕镜像直投（高德/百度电动车路线）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct Screen Mirroring (E-Bike/Moto Routing)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏幕镜像直投（高德/百度电动车路线）"
+          }
+        }
+      }
+    },
+    "解决 Apple CarPlay 没有两轮车路线的问题：点首页雅迪卡片的「屏幕镜像直投」，或在控制中心长按「屏幕录制 → CarWithin 雅迪投屏」开始直播，再切到高德/百度地图电动车模式即可。推荐横屏导航，或使用「竖屏导航裁切」保留顶部转向条并放大地图。注意：屏幕镜像需保持手机亮屏（可调低亮度省电），如需锁屏熄屏导航请用 CarPlay 模式。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solves missing two-wheeler routing in Apple CarPlay: tap Direct Screen Mirroring on the Yadea card or long-press Screen Recording in Control Center → CarWithin 雅迪投屏, then open Amap/Baidu Maps e-bike navigation. Landscape is recommended, or use Portrait Nav Crop to keep top turn cards. Note: mirroring requires the screen awake (lower brightness to save battery); use CarPlay mode for locked-screen casting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解决 Apple CarPlay 没有两轮车路线的问题：点首页雅迪卡片的「屏幕镜像直投」，或在控制中心长按「屏幕录制 → CarWithin 雅迪投屏」开始直播，再切到高德/百度地图电动车模式即可。推荐横屏导航，或使用「竖屏导航裁切」保留顶部转向条并放大地图。注意：屏幕镜像需保持手机亮屏（可调低亮度省电），如需锁屏熄屏导航请用 CarPlay 模式。"
+          }
+        }
+      }
+    },
+    "镜像画面适配": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mirror Framing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "镜像画面适配"
+          }
+        }
+      }
+    },
+    "雅迪蓝牙遥测": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea BLE Telemetry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪蓝牙遥测"
+          }
+        }
+      }
+    },
+    "蓝牙连接状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth Connection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙连接状态"
+          }
+        }
+      }
+    },
+    "附近雅迪车辆（点按连接）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby Yadea Vehicles (Tap to Connect)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附近雅迪车辆（点按连接）"
+          }
+        }
+      }
+    },
+    "实时整车遥测（TtpInfo）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Vehicle Telemetry (TtpInfo)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时整车遥测（TtpInfo）"
+          }
+        }
+      }
+    },
+    "遥测数据记录与导出": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetry Recording & Export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遥测数据记录与导出"
+          }
+        }
+      }
+    },
+    "鉴权诊断与热点推算": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auth Diagnostics & Hotspot Credentials"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鉴权诊断与热点推算"
+          }
+        }
+      }
+    },
+    "蓝牙通信日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BLE Communication Log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙通信日志"
+          }
+        }
+      }
+    },
+    "连接前若雅迪官方 App 正在后台连接车辆，建议先划掉官方 App 避免蓝牙占线。实测时页面会自动显示车辆的 RandKey 鉴权模式（V1 离线可用 / V2 需 dkInfo）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the official Yadea app in the background if it holds the BLE connection. This page detects the vehicle's RandKey auth mode automatically (V1 offline vs V2 dkInfo)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接前若雅迪官方 App 正在后台连接车辆，建议先划掉官方 App 避免蓝牙占线。实测时页面会自动显示车辆的 RandKey 鉴权模式（V1 离线可用 / V2 需 dkInfo）。"
+          }
+        }
+      }
+    },
+    "默认过滤名称以 YD 开头或广播雅迪服务的设备；若搜不到可打开「显示全部蓝牙设备」。iOS 会自动从厂商广播中提取 6 字节蓝牙 MAC。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters YD-prefixed or Yadea GATT peripherals by default. Turn on 'Show All Bluetooth Devices' if needed. iOS extracts the 6-byte BLE MAC from manufacturer data automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认过滤名称以 YD 开头或广播雅迪服务的设备；若搜不到可打开「显示全部蓝牙设备」。iOS 会自动从厂商广播中提取 6 字节蓝牙 MAC。"
+          }
+        }
+      }
+    },
+    "只读解析 0x2A / 0x7A 整车状态报文（车速、精准 SOC、电压/电流/功率、温度、剩余续航、总里程、档位、故障码），不发送改限速或刷机指令。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only decoding of 0x2A / 0x7A vehicle telemetry (speed, SOC, voltage/current/power, temperature, range, odometer, gear, fault codes). Never sends speed-limit or flashing commands."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读解析 0x2A / 0x7A 整车状态报文（车速、精准 SOC、电压/电流/功率、温度、剩余续航、总里程、档位、故障码），不发送改限速或刷机指令。"
+          }
+        }
+      }
+    },
+    "遥测数据以标准 CSV 保存在本机（含时间戳、车速、SOC、电压、电流、功率、温度、续航、里程及原始 HEX），导出后可直接用 Excel / Python 分析。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetry is saved locally as standard CSV (timestamp, speed, SOC, voltage, current, power, temperature, range, odometer, and raw HEX) ready for Excel or Python analysis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遥测数据以标准 CSV 保存在本机（含时间戳、车速、SOC、电压、电流、功率、温度、续航、里程及原始 HEX），导出后可直接用 Excel / Python 分析。"
+          }
+        }
+      }
+    },
+    "如果车端返回 V1 离线鉴权，无需雅迪云账号即可直接读数；如果返回 V2 云端 Token 鉴权，填入一次车辆 dkInfo 即可本地加密保存并离线复用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V1 vehicles authenticate offline with no cloud account. If the vehicle reports V2 Token auth, entering dkInfo once stores it in Keychain for offline reuse."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果车端返回 V1 离线鉴权，无需雅迪云账号即可直接读数；如果返回 V2 云端 Token 鉴权，填入一次车辆 dkInfo 即可本地加密保存并离线复用。"
+          }
+        }
+      }
+    },
+    "包含服务发现、RandKey 能力标志与报文摘要（dkInfo 已脱敏）。若实车出现异常可复制日志发给开发者排查。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes discovered services, RandKey capability flags, and packet summaries (dkInfo is redacted)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含服务发现、RandKey 能力标志与报文摘要（dkInfo 已脱敏）。若实车出现异常可复制日志发给开发者排查。"
+          }
+        }
+      }
+    },
+    "手动查询一次状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Query Vehicle Status Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动查询一次状态"
+          }
+        }
+      }
+    },
+    "填入 V2 dkInfo Token 并重试": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter V2 dkInfo Token & Retry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填入 V2 dkInfo Token 并重试"
+          }
+        }
+      }
+    },
+    "强制尝试离线鉴权": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Force Try Offline Auth"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "强制尝试离线鉴权"
+          }
+        }
+      }
+    },
+    "断开连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        }
+      }
+    },
+    "扫描雅迪车辆蓝牙": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan for Yadea BLE"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描雅迪车辆蓝牙"
+          }
+        }
+      }
+    },
+    "上次车辆": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last Vehicle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次车辆"
+          }
+        }
+      }
+    },
+    "显示全部蓝牙设备": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show All Bluetooth Devices"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部蓝牙设备"
+          }
+        }
+      }
+    },
+    "正在扫描附近蓝牙设备…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning for nearby Bluetooth devices…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在扫描附近蓝牙设备…"
+          }
+        }
+      }
+    },
+    "暂无扫描结果，请点上方「扫描雅迪车辆蓝牙」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No vehicles found yet. Tap 'Scan for Yadea BLE' above."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无扫描结果，请点上方「扫描雅迪车辆蓝牙」"
+          }
+        }
+      }
+    },
+    "等待车端上报整车遥测报文…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for vehicle telemetry packets…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待车端上报整车遥测报文…"
+          }
+        }
+      }
+    },
+    "连接并完成鉴权后，实时车速、SOC、电压、电流、续航和里程会显示在这里。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live speed, SOC, voltage, current, range, and odometer appear here once authenticated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接并完成鉴权后，实时车速、SOC、电压、电流、续航和里程会显示在这里。"
+          }
+        }
+      }
+    },
+    "车速 / 档位": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed / Gear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车速 / 档位"
+          }
+        }
+      }
+    },
+    "精准电量 SOC": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery SOC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精准电量 SOC"
+          }
+        }
+      }
+    },
+    "电压 / 电流 / 功率": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltage / Current / Power"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电压 / 电流 / 功率"
+          }
+        }
+      }
+    },
+    "母线与电池温度": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busbar & Battery Temp"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "母线与电池温度"
+          }
+        }
+      }
+    },
+    "剩余续航 / 总里程": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Range / Odometer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余续航 / 总里程"
+          }
+        }
+      }
+    },
+    "车辆与充电状态": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle & Charging"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车辆与充电状态"
+          }
+        }
+      }
+    },
+    "故障码诊断": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fault Diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "故障码诊断"
+          }
+        }
+      }
+    },
+    "最新原始报文": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest Raw Packet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新原始报文"
+          }
+        }
+      }
+    },
+    "连接后自动记录 CSV": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Record CSV When Connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接后自动记录 CSV"
+          }
+        }
+      }
+    },
+    "已采集遥测数据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded Telemetry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已采集遥测数据"
+          }
+        }
+      }
+    },
+    "导出遥测 CSV（分析用）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Telemetry CSV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出遥测 CSV（分析用）"
+          }
+        }
+      }
+    },
+    "清空本地遥测记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Recorded Telemetry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空本地遥测记录"
+          }
+        }
+      }
+    },
+    "车辆蓝牙 MAC": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle BLE MAC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车辆蓝牙 MAC"
+          }
+        }
+      }
+    },
+    "未设置（点按输入）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Set (Tap to Enter)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置（点按输入）"
+          }
+        }
+      }
+    },
+    "V2 云端 Token（dkInfo）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V2 Cloud Token (dkInfo)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "V2 云端 Token（dkInfo）"
+          }
+        }
+      }
+    },
+    "已保存（Keychain 加密，点按修改）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in Keychain (Tap to Edit)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存（Keychain 加密，点按修改）"
+          }
+        }
+      }
+    },
+    "未设置（仅 V2 车机需要）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Set (V2 Vehicles Only)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置（仅 V2 车机需要）"
+          }
+        }
+      }
+    },
+    "RandKey 鉴权能力": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RandKey Auth Capability"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RandKey 鉴权能力"
+          }
+        }
+      }
+    },
+    "连接车辆后自动读取 RandKey 判定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to detect RandKey auth mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接车辆后自动读取 RandKey 判定"
+          }
+        }
+      }
+    },
+    "车机蓝牙信息（180A）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device Info (180A)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车机蓝牙信息（180A）"
+          }
+        }
+      }
+    },
+    "连接后自动读取": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read automatically on connect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接后自动读取"
+          }
+        }
+      }
+    },
+    "断线自动重连": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Reconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断线自动重连"
+          }
+        }
+      }
+    },
+    "手动重试鉴权": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry Authentication"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动重试鉴权"
+          }
+        }
+      }
+    },
+    "暂无蓝牙事件日志。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No BLE events logged yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无蓝牙事件日志。"
+          }
+        }
+      }
+    },
+    "复制蓝牙诊断日志": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy BLE Diagnostic Log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制蓝牙诊断日志"
+          }
+        }
+      }
+    },
+    "复制 RandKey 与最新报文": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy RandKey & Latest Packet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 RandKey 与最新报文"
+          }
+        }
+      }
+    },
+    "已复制原始报文": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raw Packet Copied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制原始报文"
+          }
+        }
+      }
+    },
+    "已保存热点预设": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hotspot Preset Saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存热点预设"
+          }
+        }
+      }
+    },
+    "蓝牙诊断日志已复制到剪贴板。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BLE diagnostic log copied to clipboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙诊断日志已复制到剪贴板。"
+          }
+        }
+      }
+    },
+    "暂无数据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Data"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无数据"
+          }
+        }
+      }
+    },
+    "当前还没有读取到 RandKey 或报文。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No RandKey or telemetry packet received yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前还没有读取到 RandKey 或报文。"
+          }
+        }
+      }
+    },
+    "RandKey 与最新报文已复制到剪贴板。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RandKey and latest packet copied to clipboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RandKey 与最新报文已复制到剪贴板。"
+          }
+        }
+      }
+    },
+    "车辆蓝牙 MAC 地址": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vehicle BLE MAC Address"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车辆蓝牙 MAC 地址"
+          }
+        }
+      }
+    },
+    "用于雅迪 BLE 离线/V2 鉴权及推算仪表热点密码（6 段十六进制，例如 C1:28:5C:03:46:43）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used for Yadea BLE auth and Wi-Fi hotspot password derivation (6 hex octets, e.g. C1:28:5C:03:46:43)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于雅迪 BLE 离线/V2 鉴权及推算仪表热点密码（6 段十六进制，例如 C1:28:5C:03:46:43）。"
+          }
+        }
+      }
+    },
+    "格式错误": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid Format"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式错误"
+          }
+        }
+      }
+    },
+    "请输入 12 位十六进制 MAC 地址，例如 C1:28:5C:03:46:43。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a 12-hex-digit MAC address such as C1:28:5C:03:46:43."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 12 位十六进制 MAC 地址，例如 C1:28:5C:03:46:43。"
+          }
+        }
+      }
+    },
+    "仅当车端 RandKey 提示「V2 云端 Token 鉴权」时需要。输入十六进制 dkInfo 会保存在系统 Keychain 中，留空保存可清除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only needed if RandKey reports V2 Token auth. Stored in Keychain; save empty to clear."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅当车端 RandKey 提示「V2 云端 Token 鉴权」时需要。输入十六进制 dkInfo 会保存在系统 Keychain 中，留空保存可清除。"
+          }
+        }
+      }
+    },
+    "输入十六进制 dkInfo（留空清除）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hex dkInfo (leave blank to clear)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入十六进制 dkInfo（留空清除）"
+          }
+        }
+      }
+    },
+    "保存并重试": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save & Retry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存并重试"
+          }
+        }
+      }
+    },
+    "dkInfo 必须是偶数位十六进制字符。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dkInfo must be an even number of hex characters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dkInfo 必须是偶数位十六进制字符。"
+          }
+        }
+      }
+    },
+    "暂无可导出数据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Data to Export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无可导出数据"
+          }
+        }
+      }
+    },
+    "请先连接雅迪车辆蓝牙并采集到遥测报文后再导出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to your Yadea vehicle and capture telemetry packets before exporting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先连接雅迪车辆蓝牙并采集到遥测报文后再导出。"
+          }
+        }
+      }
+    },
+    "清空本地遥测记录？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Local Telemetry?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空本地遥测记录？"
+          }
+        }
+      }
+    },
+    "将删除尚未导出的所有本地 CSV 遥测文件，此操作不可撤销。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This permanently deletes all recorded local CSV telemetry files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将删除尚未导出的所有本地 CSV 遥测文件，此操作不可撤销。"
+          }
+        }
+      }
+    },
+    "清空": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空"
+          }
+        }
+      }
+    },
+    "蓝牙整车遥测（电量 / 车速 / CSV）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea BLE Telemetry (SOC / Speed / CSV)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙整车遥测（电量 / 车速 / CSV）"
+          }
+        }
+      }
+    },
+    "蓝牙整车遥测（电量 / 车速 / 数据记录）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BLE Vehicle Telemetry (SOC / Speed / CSV)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙整车遥测（电量 / 车速 / 数据记录）"
+          }
+        }
+      }
+    },
+    "通过低功耗蓝牙（BLE）只读采集雅迪整车状态报文（车速、精准 SOC、电压、电流、功率、电池温度、剩余续航、总里程、故障码），支持自动从广播提取 MAC 推算热点密码，以及一键导出 CSV 数据用于骑行分析。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only BLE telemetry for Yadea vehicles (speed, SOC, voltage, current, power, temperature, range, odometer, fault codes) with automatic MAC/hotspot derivation and CSV export."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过低功耗蓝牙（BLE）只读采集雅迪整车状态报文（车速、精准 SOC、电压、电流、功率、电池温度、剩余续航、总里程、故障码），支持自动从广播提取 MAC 推算热点密码，以及一键导出 CSV 数据用于骑行分析。"
+          }
+        }
+      }
+    },
+    "雅迪蓝牙遥测与 CSV 记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yadea BLE Telemetry & CSV Recorder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雅迪蓝牙遥测与 CSV 记录"
+          }
+        }
+      }
+    },
+    "保存雅迪 Wi-Fi 预设失败：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to save Yadea Wi-Fi preset: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存雅迪 Wi-Fi 预设失败：{1}"
+          }
+        }
+      }
+    },
+    "蓝牙遥测已连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BLE Telemetry Connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙遥测已连接"
+          }
+        }
+      }
+    },
+    "蓝牙遥测：需 V2 dkInfo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BLE Telemetry: V2 dkInfo Needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝牙遥测：需 V2 dkInfo"
+          }
+        }
+      }
+    },
+    "点按查看 RandKey 详情或输入 Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to inspect RandKey or enter token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按查看 RandKey 详情或输入 Token"
+          }
+        }
+      }
+    },
+    "已存 {1} 条 CSV · 点按连接或导出": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{1} CSV rows saved · Tap to connect or export"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存 {1} 条 CSV · 点按连接或导出"
+          }
+        }
+      }
+    },
+    "扫车提取 MAC / 读真实电量车速 / 导出 CSV": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan MAC / Live SOC & Speed / Export CSV"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫车提取 MAC / 读真实电量车速 / 导出 CSV"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

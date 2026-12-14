@@ -32,7 +32,19 @@ enum CarPlayInfo {
         let drawn = config.viewArea.rect(width: config.width, height: config.height)
         let area: [String: Any] = ["widthPixels": drawn.width, "heightPixels": drawn.height,
                                    "originXPixels": drawn.x, "originYPixels": drawn.y]
-        var view = area; var safe = area; safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
+        var view: [String: Any]
+        if config.viewArea.safeAreaOnly && !config.viewArea.isFull {
+            view = ["widthPixels": config.width, "heightPixels": config.height,
+                    "originXPixels": 0, "originYPixels": 0]
+            var safe = area
+            safe["drawUIOutsideSafeArea"] = true
+            view["safeArea"] = safe
+        } else {
+            view = area
+            var safe = area
+            safe["drawUIOutsideSafeArea"] = true
+            view["safeArea"] = safe
+        }
         let widthPhysical = config.widthPhysicalMM
         let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / Double(config.width)).rounded()))
         let display: [String: Any] = ["uuid": displayID, "type": 110, "maxFPS": sanitizedFPS(config.maxFPS),

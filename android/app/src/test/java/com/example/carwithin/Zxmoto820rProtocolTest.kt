@@ -23,6 +23,18 @@ class Zxmoto820rProtocolTest {
             .put(fps.toByte()).putShort(bitrate.toShort()).array()
 
     @Test
+    fun tianyingTa150UsesEryaH264PortraitProfileAndConfiguredGateway() {
+        val model = InstrumentModel.TIANYING_TA150
+        val profile = requireNotNull(model.profile)
+        assertEquals(480 to 800, profile.width() to profile.height())
+        assertEquals(StreamProfile.Transport.ERYA_H264_TCP, profile.transport())
+        assertTrue(model.supportsAp)
+        assertFalse(model.usesNamedAp)
+        assertTrue(model.usesEryaBle)
+        assertEquals("192.168.1.1", model.apGateway)
+    }
+
+    @Test
     fun mirrorUsesMeasuredLandscapeWindowAndKeepsSourcePresetSeparate() {
         val profile = requireNotNull(InstrumentModel.ZXMOTO_820R.profile)
         assertEquals(1600 to 736, profile.width() to profile.height())

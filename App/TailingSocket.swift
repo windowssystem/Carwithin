@@ -129,6 +129,69 @@ final class TailingSocket: @unchecked Sendable {
         return data
     }
 
+    func readSome(maxBytes: Int = 4096, timeout: TimeInterval = 10) throws -> Data {
+        guard maxBytes > 0, maxBytes <= 8 * 1_024 * 1_024 else {
+            throw TailingError.protocolFailure(CWL("TCP 读取长度异常"))
+        }
+        let fd = try duplicate()
+        defer { release(fd) }
+        let deadline = Self.now + timeout
+        var data = Data(count: maxBytes)
+        while true {
+            try wait(fd, events: Int16(POLLIN), deadline: deadline, operation: CWL("接收仪表数据"))
+            let received = data.withUnsafeMutableBytes { bytes in
+                Darwin.recv(fd, bytes.baseAddress!, maxBytes, 0)
+            }
+            if received > 0 {
+                data.count = received
+                return data
+            } else if received == 0 {
+                throw TailingError.closed
+            } else if errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR {
+                throw TailingError.system(CWL("接收 TCP"), errno)
+            }
+        }
+    }
+
+    func readNonBlocking(maxBytes: Int = 4096) throws -> Data? {
+        guard maxBytes > 0, maxBytes <= 8 * 1_024 * 1_024 else {
+            throw TailingError.protocolFailure(CWL("TCP 读取长度异常"))
+        }
+        let fd = try duplicate()
+        defer { release(fd) }
+        var data = Data(count: maxBytes)
+        while true {
+            let received = data.withUnsafeMutableBytes { bytes in
+                Darwin.recv(fd, bytes.baseAddress!, maxBytes, 0)
+            }
+            if received > 0 {
+                data.count = received
+                return data
+            } else if received == 0 {
+                throw TailingError.closed
+            } else if errno == EINTR {
+                continue
+            } else if errno == EAGAIN || errno == EWOULDBLOCK {
+                return nil
+            } else {
+                throw TailingError.system(CWL("接收 TCP"), errno)
+            }
+        }
+    }
+
+    func enableKeepAlive(idleSeconds: Int32 = 5, intervalSeconds: Int32 = 2, count: Int32 = 3) {
+        guard let fd = try? duplicate() else { return }
+        defer { release(fd) }
+        var enabled: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &enabled, socklen_t(MemoryLayout<Int32>.size))
+        var idle = idleSeconds
+        _ = setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE, &idle, socklen_t(MemoryLayout<Int32>.size))
+        var interval = intervalSeconds
+        _ = setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, socklen_t(MemoryLayout<Int32>.size))
+        var probes = count
+        _ = setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, socklen_t(MemoryLayout<Int32>.size))
+    }
+
     func write(_ data: Data, timeout: TimeInterval = 5) throws {
         writer.lock()
         defer { writer.unlock() }

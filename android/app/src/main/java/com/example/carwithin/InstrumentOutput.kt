@@ -71,13 +71,17 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     VOGE_SR250GT("无极 SR250GT 二代 Pro 7 寸（实验）",
         StreamProfile.easyConn(1024, 608, 30, 3500000, StreamProfile.Transport.VOGE_SR250GT_TCP)),
     ZXMOTO_500RR_2025("张雪 500RR 25 款（实验）", StreamProfile.zxmoto500rrProfile()),
-    ZXMOTO_500RR_2026("张雪 500RR 26 款（实验）", StreamProfile.zxmoto500rrProfile());
+    ZXMOTO_500RR_2026("张雪 500RR 26 款（实验）", StreamProfile.zxmoto500rrProfile()),
+    TIANYING_TA150("天鹰 TA150（实验）", StreamProfile.eryaH264Profile()),
+    YADEA("雅迪 5/6/7 寸投屏（实验）", StreamProfile.yadeaProfile());
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
-    val usesNamedAp get() = isShouqu || this == ZXMOTO_820R || name.startsWith("CFMOTO_") || name.startsWith("HONDA_") || this == ZONGSHEN_RT150E || this == ZONGSHEN_RT250
+    val usesNamedAp get() = isShouqu || this == ZXMOTO_820R || name.startsWith("CFMOTO_") || name.startsWith("HONDA_") || this == ZONGSHEN_RT150E || this == ZONGSHEN_RT250 || this == YADEA
     val usesThinkerRide get() = profile?.transport() == StreamProfile.Transport.THINKERRIDE_TCP
     val usesEasyConnBle get() = profile?.easyConnBle() == true
+    val usesEryaBle get() = profile?.transport() == StreamProfile.Transport.ERYA_H264_TCP
+    val usesYadea get() = profile?.yadea() == true
     val is500rr get() = profile?.zxmoto500rr() == true
     val supportsAp get() = apGateway != null || usesNamedAp || usesThinkerRide
     val apGateway get() = if (this == HONDA_NWF150) "192.168.0.1" else when (profile?.transport()) {
@@ -86,6 +90,8 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         StreamProfile.Transport.KOVE_450RR_TCP, StreamProfile.Transport.KOVE_800X_EY_TCP,
         StreamProfile.Transport.ZONTES_150D_TCP -> "192.168.13.1"
         StreamProfile.Transport.NWT150_PRO_2025_TCP -> "192.168.49.1"
+        StreamProfile.Transport.ERYA_H264_TCP -> "192.168.1.1"
+        StreamProfile.Transport.YADEA_JPEG_UDP -> YadeaProtocol.DEFAULT_ADDRESS
         else -> null
     }
 
@@ -107,7 +113,8 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         HONDA_NWG150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWG150-[A-Za-z0-9]{6}")) == true
         VOGE_SR250GT -> name?.matches(Regex("(?i)(?:DIRECT-)?VOGE-[0-9A-F]{4}")) == true
-        ZONGSHEN_RC401, ZXMOTO_500RR_2025, ZXMOTO_500RR_2026 -> false
+        ZONGSHEN_RC401, ZXMOTO_500RR_2025, ZXMOTO_500RR_2026, TIANYING_TA150 -> false
+        YADEA -> YadeaProtocol.matchesInstrumentName(name)
         ZONGSHEN_RT250 -> name?.matches(Regex("(?i)(?:DIRECT-)?(?:ZS|CYCLONE|RT250)[-_].+")) == true
         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
         CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_800MTX, CFMOTO_675SRR, CFMOTO_500SR ->
