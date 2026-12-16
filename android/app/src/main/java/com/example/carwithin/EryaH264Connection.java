@@ -37,6 +37,8 @@ final class EryaH264Connection implements AutoCloseable {
     private volatile boolean closed;
     private volatile long lastReply;
     private volatile long began;
+    private volatile long carTime;
+    private volatile boolean waitingKey;
     private volatile boolean streaming;
     private volatile boolean videoHeartbeatLogged;
     private volatile Thread periodic;
@@ -93,6 +95,12 @@ final class EryaH264Connection implements AutoCloseable {
                 listener.log("Erya " + channel + " TCP → " + route.remote().getHostAddress() + ":" + port + "（" + attempt + "/3）");
             try {
                 Kove450RRConnection.connect(socket, route, port);
+                try {
+                    socket.setKeepAlive(true);
+                    socket.setTcpNoDelay(true);
+                    socket.setSendBufferSize(512 * 1024);
+                    socket.setReceiveBufferSize(512 * 1024);
+                } catch (IOException ignored) { }
                 if (listener != null) listener.log("Erya " + channel + "已连接");
                 return socket;
             } catch (IOException problem) {
@@ -210,6 +218,8 @@ final class EryaH264Connection implements AutoCloseable {
                         listener.log("Erya 画面通道心跳已收到（ver/ack）");
                     }
                 }
+                long stamp = json.optLong("timestamp", 0L);
+                if (stamp > 0 && stamp < 86_400_000L) carTime = stamp;
             } else {
                 throw error("响应帧头不匹配（需要 OK 或 AA BB CC）");
             }
@@ -331,11 +341,24 @@ final class EryaH264Connection implements AutoCloseable {
         thread.start();
     }
 
-    void send(byte[] annexB, long timestamp, long now) throws IOException {
+    boolean send(byte[] annexB, long timestamp, long now) throws IOException {
         checkHealth();
         Socket socket = video;
         if (socket == null || socket.isClosed() || geometry == null) throw error("媒体通道未就绪");
         long elapsed = Math.max(0, now - began) & 0xffffffffL;
+        long clock = carTime;
+        if (clock > 0) {
+            long lag = Math.abs(elapsed - clock);
+            if (lag > 2000) {
+                if (!waitingKey && listener != null)
+                    listener.log("Erya 画面滞后 " + lag + " ms，等待关键帧追帧");
+                waitingKey = true;
+            }
+            if (waitingKey) {
+                if (!isKeyFrame(annexB)) return false;
+                waitingKey = false;
+            }
+        }
         List<byte[]> packets = videoPackets(annexB, elapsed);
         synchronized (writeLock) {
             OutputStream out = socket.getOutputStream();
@@ -350,6 +373,19 @@ final class EryaH264Connection implements AutoCloseable {
             if (listener != null)
                 listener.log("Erya H.264 已发送 " + count + " 帧（" + annexB.length + " 字节，" + packets.size() + " 个 NAL）");
         }
+        return true;
+    }
+
+    static boolean isKeyFrame(byte[] annexB) {
+        for (int i = 0; i + 3 < annexB.length; i++) {
+            if (annexB[i] != 0 || annexB[i + 1] != 0) continue;
+            int header;
+            if (annexB[i + 2] == 1) header = i + 3;
+            else if (annexB[i + 2] == 0 && i + 4 < annexB.length && annexB[i + 3] == 1) header = i + 4;
+            else continue;
+            if (header < annexB.length && (annexB[header] & 0x1f) == 5) return true;
+        }
+        return false;
     }
 
     void checkHealth() throws IOException {
@@ -381,7 +417,7 @@ final class EryaH264Connection implements AutoCloseable {
     void finish() {
         try {
             Socket socket = video;
-            if (socket != null && !socket.isClosed() && geometry != null)
+            if (failure == null && socket != null && !socket.isClosed() && geometry != null)
                 writeRaw(socket, packet(5, new byte[0]));
         } catch (IOException ignored) {
         } finally {

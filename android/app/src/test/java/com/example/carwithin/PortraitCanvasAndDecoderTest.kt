@@ -52,8 +52,12 @@ class PortraitCanvasAndDecoderTest {
             resolveCarLifeCanvas(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, InstrumentModel.CFMOTO_800MTX, 1080, 2400),
         )
         assertEquals(
-            664 to 1104,
+            480 to 800,
             resolveCarLifeCanvas(CarLifeResolutionMode.INSTRUMENT_SMOOTH, InstrumentModel.TIANYING_TA150, 1080, 2400),
+        )
+        assertEquals(
+            480 to 800,
+            resolveCarLifeCanvas(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, InstrumentModel.TIANYING_TA150, 1080, 2400),
         )
         assertEquals(
             480 to 800,

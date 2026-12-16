@@ -110,12 +110,12 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public static StreamProfile zxmoto820r() {
         return new StreamProfile(1600,736,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.ZXMOTO_820R_TCP);
     }
-    /** 天鹰 TA150：Erya/EYLink H.264 / TCP，480×800 竖屏，热点网关 192.168.1.1，控制 11113 + 画面 11111。 */
+    /** 天鹰 TA150：Erya/EYLink H.264 / TCP，480×800 竖屏 30fps，热点网关 192.168.1.1，控制 11113 + 画面 11111。 */
     public static StreamProfile eryaH264Profile() {
-        return new StreamProfile(480,800,25,2000000,0,Scale.FIT,Codec.H264,80,Transport.ERYA_H264_TCP);
+        return new StreamProfile(480,800,30,2000000,0,Scale.FIT,Codec.H264,80,Transport.ERYA_H264_TCP);
     }
     boolean eryaH264(){return transport==Transport.ERYA_H264_TCP;}
-    /** 雅迪 5/6/7 寸：TCP 8888 握手/心跳 + UDP 8889 分片 JPEG，默认按协商尺寸（回退 800×480@10）。 */
+    /** 雅迪 S600（5 寸仪表）：TCP 8888 握手/心跳 + UDP 8889 分片 JPEG，默认按协商尺寸（回退 800×480@10）。 */
     public static StreamProfile yadeaProfile() {
         return new StreamProfile(800, 480, 10, 1500000, 0, Scale.FIT, Codec.JPEG, 80, Transport.YADEA_JPEG_UDP);
     }
@@ -145,7 +145,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         if(usesNewZeehoMedia()) return reportedWidth==width && reportedHeight==height;
         return reportedWidth==1024 && (reportedHeight==480 || reportedHeight==488);
     }
-    public String label(){return transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.YADEA_JPEG_UDP?"雅迪 5/6/7 寸 JPEG / UDP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
+    public String label(){return transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.YADEA_JPEG_UDP?"雅迪 S600 JPEG / UDP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
     public String encode(){return width+","+height+","+fps+","+bitrate+","+rotation+","+scale.ordinal()+","+codec.ordinal()+","+jpegQuality+","+transport.ordinal()+(qj550Es?",1":"");}
     public static StreamProfile decode(String text) {
         String[] v=text.split(",");

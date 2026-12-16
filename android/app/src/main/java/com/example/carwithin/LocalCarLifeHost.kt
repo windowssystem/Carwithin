@@ -67,6 +67,15 @@ internal enum class LocalCarLifeHost(
         }
     }
 
+    /** Open the host's own car/device settings page (Xiaomi CarWith keeps resolution and portrait display there). */
+    fun openDeviceSettings(activity: Activity): Boolean {
+        if (this != XIAOMI) return false
+        fun open(intent: Intent) = runCatching { activity.startActivity(intent) }.isSuccess
+        return open(Intent().setComponent(ComponentName(
+            packageName, "com.carwith.launcher.settings.phone.UCarConnectInfoActivity"
+        ))) || open(Intent("miui.intent.action.UCAR_CONNECT_SETTINGS").setPackage(packageName))
+    }
+
     companion object {
         private const val HONOR_CARLIFE_ADAPTER = "com.baidu.carlife.honor"
 

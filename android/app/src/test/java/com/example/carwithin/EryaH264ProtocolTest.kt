@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,6 +63,13 @@ class EryaH264ProtocolTest {
     }
 
     @Test
+    fun keyFrameDetectionFindsIdrNalWithThreeOrFourByteStartCode() {
+        assertTrue(EryaH264Connection.isKeyFrame(byteArrayOf(0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x65, 0x11)))
+        assertTrue(EryaH264Connection.isKeyFrame(byteArrayOf(0, 0, 1, 0x65, 0x11)))
+        assertFalse(EryaH264Connection.isKeyFrame(byteArrayOf(0, 0, 0, 1, 0x41, 0x11, 0, 0, 1, 0x01, 0x22)))
+    }
+
+    @Test
     fun controlActivateFrameIsBigEndianJson() {
         val packet = EryaH264Connection.controlPacket("{\"fun\":\"activate\",\"type\":\"1\"}")
         val json = "{\"fun\":\"activate\",\"type\":\"1\"}".toByteArray()
@@ -75,11 +83,11 @@ class EryaH264ProtocolTest {
     @Test
     fun okParametersRequireEncoding2000AndPreferPortraitForPortraitProfile() {
         assertEquals(
-            EryaH264Connection.Geometry(480, 640, 25, 2_000_000),
+            EryaH264Connection.Geometry(480, 640, 30, 2_000_000),
             EryaH264Connection.parseGeometry(body(480, 640, 640, 480, 10, 2000), profile)
         )
         assertEquals(
-            EryaH264Connection.Geometry(480, 640, 25, 2_000_000),
+            EryaH264Connection.Geometry(480, 640, 30, 2_000_000),
             EryaH264Connection.parseGeometry(body(0, 0, 480, 640, 10, 2000), profile)
         )
         val jpeg = runCatching { EryaH264Connection.parseGeometry(body(480, 640, 640, 480, 10, 420), profile) }

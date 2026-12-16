@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 
 internal enum class InstrumentModel(val title: String, val profile: StreamProfile?, val byteCatBLE: Boolean = false) {
@@ -73,7 +74,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     ZXMOTO_500RR_2025("张雪 500RR 25 款（实验）", StreamProfile.zxmoto500rrProfile()),
     ZXMOTO_500RR_2026("张雪 500RR 26 款（实验）", StreamProfile.zxmoto500rrProfile()),
     TIANYING_TA150("天鹰 TA150（实验）", StreamProfile.eryaH264Profile()),
-    YADEA("雅迪 5/6/7 寸投屏（实验）", StreamProfile.yadeaProfile());
+    YADEA("雅迪 S600（5 寸仪表）", StreamProfile.yadeaProfile());
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
@@ -128,6 +129,40 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
 
     fun matchesP2p(name: String?, showAll: Boolean): Boolean =
         isInstrument && !is500rr && this != ZONGSHEN_RC401 && !name.isNullOrBlank() && (showAll || matches(name))
+}
+
+/** 按目标宽高比在源画面内取居中的最大等比区域，返回 {left, top, right, bottom}（源坐标）。 */
+internal fun centerCropBounds(srcW: Int, srcH: Int, targetW: Int, targetH: Int): IntArray {
+    if (srcW <= 0 || srcH <= 0 || targetW <= 0 || targetH <= 0) return intArrayOf(0, 0, srcW, srcH)
+    val targetRatio = targetW.toDouble() / targetH
+    val srcRatio = srcW.toDouble() / srcH
+    return when {
+        srcRatio > targetRatio -> {
+            val cropW = Math.round(srcH * targetRatio).toInt().coerceIn(1, srcW)
+            val left = (srcW - cropW) / 2
+            intArrayOf(left, 0, left + cropW, srcH)
+        }
+        srcRatio < targetRatio -> {
+            val cropH = Math.round(srcW / targetRatio).toInt().coerceIn(1, srcH)
+            val top = (srcH - cropH) / 2
+            intArrayOf(0, top, srcW, top + cropH)
+        }
+        else -> intArrayOf(0, 0, srcW, srcH)
+    }
+}
+
+/** 等比完整显示在可用区域内，返回 {left, top, right, bottom}（相对可用区域）。 */
+internal fun fitBounds(srcW: Int, srcH: Int, targetW: Int, targetH: Int): FloatArray {
+    if (srcW <= 0 || srcH <= 0 || targetW <= 0 || targetH <= 0) {
+        return floatArrayOf(0f, 0f, targetW.toFloat(), targetH.toFloat())
+    }
+    val scale = minOf(targetW.toDouble() / srcW, targetH.toDouble() / srcH)
+    val width = (srcW * scale).toFloat()
+    val height = (srcH * scale).toFloat()
+    return floatArrayOf(
+        (targetW - width) / 2f, (targetH - height) / 2f,
+        (targetW + width) / 2f, (targetH + height) / 2f,
+    )
 }
 
 /** The decoder owns its input bitmap. Copy once only for an active instrument output. */
@@ -211,13 +246,38 @@ internal class VideoPreview {
                 val displayArea = displayArea.bounded(canvas.width, canvas.height)
                 val usableWidth = canvas.width - displayArea.left - displayArea.right
                 val usableHeight = canvas.height - displayArea.top - displayArea.bottom
-                val bounds = profile.rect(picture.width, picture.height, usableWidth, usableHeight)
-                area.set(displayArea.left + bounds[0], displayArea.top + bounds[1],
-                    displayArea.left + bounds[2], displayArea.top + bounds[3])
+                // 雅迪 / 天鹰：CarWith 会按自己的全局分辨率（如 800×480 或竖屏 480×800）布局，
+                // 再缩放/加黑边塞进仪表请求的画布（如 800×384）。先去掉黑边得到真实内容区域，
+                // 方向与目标一致时居中裁剪铺满（与 HyperCar 的 YuvConverter 一致），方向不一致才等比留边。
+                var source: Rect? = null
+                val bounds: FloatArray
+                if ((profile.yadea() || profile.eryaH264()) && usableWidth > 0 && usableHeight > 0) {
+                    val region = contentRegion(picture)
+                    val targetLandscape = usableWidth >= usableHeight
+                    val sourceLandscape = region.width() >= region.height()
+                    if (targetLandscape == sourceLandscape) {
+                        val crop = centerCropBounds(region.width(), region.height(), usableWidth, usableHeight)
+                        source = Rect(region.left + crop[0], region.top + crop[1],
+                            region.left + crop[2], region.top + crop[3])
+                        bounds = floatArrayOf(0f, 0f, usableWidth.toFloat(), usableHeight.toFloat())
+                    } else {
+                        source = region
+                        bounds = fitBounds(region.width(), region.height(), usableWidth, usableHeight)
+                    }
+                } else {
+                    bounds = profile.rect(picture.width, picture.height, usableWidth, usableHeight)
+                }
+                val left = displayArea.left + bounds[0]
+                area.set(left, displayArea.top + bounds[1],
+                    left + (bounds[2] - bounds[0]), displayArea.top + bounds[3])
                 canvas.drawColor(Color.BLACK)
                 canvas.save()
                 canvas.clipRect(displayArea.left, displayArea.top, canvas.width - displayArea.right, canvas.height - displayArea.bottom)
-                canvas.drawBitmap(picture, null, area, this@VideoPreview.paint)
+                if (source == null) {
+                    canvas.drawBitmap(picture, null, area, this@VideoPreview.paint)
+                } else {
+                    canvas.drawBitmap(picture, source, area, this@VideoPreview.paint)
+                }
                 batteryCard?.let {
                     drawBatteryCard(canvas, cardPaint, it, displayArea.left.toFloat(), displayArea.top.toFloat(),
                         usableWidth.toFloat(), usableHeight.toFloat())
@@ -241,6 +301,62 @@ internal class VideoPreview {
         override fun freshFrames() = updates
         override fun submitted() { fresh = false }
     }
+
+    /**
+     * 识别解码画面里被 CarWith 加上的黑边，返回真实内容区域（源坐标）。
+     *
+     * <p>CarWith 常把按自身分辨率布局的内容缩放后居中塞进仪表画布，两侧（或上下）留下纯黑边；
+     * 仅当黑边明显且基本对称时才裁掉，避免误裁暗色主题 UI。
+     */
+    private fun contentRegion(picture: Bitmap): Rect {
+        val width = picture.width
+        val height = picture.height
+        val full = Rect(0, 0, width, height)
+        if (width < 64 || height < 64) return full
+        val stepX = (width / 240).coerceAtLeast(1)
+        val stepY = (height / 160).coerceAtLeast(1)
+        val pixels = IntArray(width)
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        var y = 0
+        while (y < height) {
+            picture.getPixels(pixels, 0, width, 0, y, width, 1)
+            var x = 0
+            while (x < width) {
+                val pixel = pixels[x]
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
+                if (r > 16 || g > 16 || b > 16) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        if (maxX < minX || maxY < minY) return full
+        val left = minX
+        val right = (maxX + stepX).coerceAtMost(width)
+        val top = minY
+        val bottom = (maxY + stepY).coerceAtMost(height)
+        if (right - left < width / 8 || bottom - top < height / 8) return full
+        val marginLeft = left
+        val marginRight = width - right
+        val marginTop = top
+        val marginBottom = height - bottom
+        // 真实黑边是缩放后居中留出的整条纯黑边：两侧都够宽且基本对称，避免误裁暗色主题的左右空隙。
+        val horizontalBars = marginLeft >= width / 25 && marginRight >= width / 25 &&
+            kotlin.math.abs(marginLeft - marginRight) <= 6
+        val verticalBars = marginTop >= height / 25 && marginBottom >= height / 25 &&
+            kotlin.math.abs(marginTop - marginBottom) <= 6
+        if (!horizontalBars && !verticalBars) return full
+        return Rect(left, top, right, bottom)
+    }
 }
 
 internal class InstrumentOutput(
@@ -255,6 +371,7 @@ internal class InstrumentOutput(
     onFinished: (String?) -> Unit,
     onAcknowledged: (Long) -> Unit,
     onTransportLost: (String) -> Unit,
+    onYadeaDisplay: (Int, Int, Int) -> Unit = { _, _, _ -> },
 ) {
     private val session = MirrorSession(context, route, null, false, profile, preview?.source(profile, displayArea), object : MirrorSession.Listener {
         override fun log(message: String) {
@@ -268,6 +385,7 @@ internal class InstrumentOutput(
         override fun finished(reason: String?) = onFinished(reason)
         override fun acknowledged(elapsed: Long) = onAcknowledged(elapsed)
         override fun transportLost(reason: String) = onTransportLost(reason)
+        override fun yadeaDisplay(width: Int, height: Int, fps: Int) = onYadeaDisplay(width, height, fps)
     }, thinkerRideBle)
 
     fun run() = session.run()

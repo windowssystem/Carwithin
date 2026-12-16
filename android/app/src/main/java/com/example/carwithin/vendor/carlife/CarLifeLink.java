@@ -18,6 +18,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -93,6 +94,7 @@ public final class CarLifeLink {
     static final int MSG_FEATURES = 98386;             // {1:n, 2:{1:key,2:value}}
     static final int MSG_RSA_PUBLIC_KEY = 98411;       // {1:base64(X509)}
     static final int MSG_AES_RECEIVED_ACK = 98413;     // 空 body（加密后 16 字节）
+    static final int MSG_HU_AUTH_RESULT_ACK = 98380;   // 0x1804C 通道准入确认（空 body）
 
     // 手机 → 车机（本端）
     static final int MSG_MD_VERSION = 65538;           // {1:1} = 版本匹配
@@ -100,6 +102,7 @@ public final class CarLifeLink {
     static final int MSG_VIDEO_INIT_DONE = 65544;      // {1:w, 2:h, 3:fps}
     static final int MSG_MD_AUTHEN_RESPONSE = 65609;   // {1:proof}
     static final int MSG_MD_PHONE_ELIGIBLE = 65611;    // {1:bool}
+    static final int MSG_MD_FEATURE_REQUEST = 65617;   // 0x10051 手机请求 HU 能力配置
     static final int MSG_MD_START_ENCRYPT = 65642;
     static final int MSG_MD_AES_KEY = 65644;           // {1:base64(RSA 密文)}
     static final int MSG_MD_ENCRYPT_READY = 65646;
@@ -131,10 +134,57 @@ public final class CarLifeLink {
 
     // --------------------------------------------------------------- 状态
 
+    public interface CanvasResolver {
+        /** 返回 {width, height, fps}；在收到手机端加密就绪、请求画布前调用，可短暂等待仪表协商尺寸。 */
+        int[] resolve(int width, int height, int fps);
+    }
+
     private final Callback callback;
     private final int reqWidth;
     private final int reqHeight;
     private final int reqFps;
+    private volatile CanvasResolver canvasResolver;
+    private volatile String receiverId = UUID.randomUUID().toString();
+    private volatile String deviceModel = android.os.Build.MODEL;
+    private volatile String btName = "CarWithin";
+    private volatile String btAddress = "02:43:57:00:00:01";
+
+    public void setCanvasResolver(CanvasResolver resolver) {
+        this.canvasResolver = resolver;
+    }
+
+    /** 车机端标识；保持固定后 CarWith 会把横竖屏/分辨率设置稳定地保存到同一台“车机”下。 */
+    public void setReceiverId(String id) {
+        if (id != null && !id.trim().isEmpty()) {
+            this.receiverId = id.trim();
+        }
+    }
+
+    /**
+     * 按输出车型声明独立的“车机”身份（型号名、蓝牙名、蓝牙地址）。
+     *
+     * <p>CarWith 的「我的车」按车机身份分别保存竖屏显示与分辨率：若天鹰 TA150 与雅迪共用同一身份，
+     * 两者会互相覆盖成同一个全局设置（竖屏 ↔ 横屏冲突）。这里按车型生成稳定的合成蓝牙地址，
+     * 让每台输出车型在 CarWith 里成为一台独立车辆。
+     */
+    public void setModelIdentity(String key, String label) {
+        String safeKey = key == null || key.trim().isEmpty() ? "CarWithin" : key.trim();
+        String safeLabel = label == null || label.trim().isEmpty() ? "CarWithin" : label.trim();
+        this.deviceModel = safeLabel;
+        this.btName = safeLabel;
+        this.btAddress = syntheticBtAddress(safeKey);
+    }
+
+    private static String syntheticBtAddress(String key) {
+        try {
+            byte[] digest = MessageDigest.getInstance("MD5")
+                    .digest(("CarWithin-HU-" + key).getBytes(StandardCharsets.UTF_8));
+            return String.format(Locale.US, "02:43:57:%02X:%02X:%02X",
+                    digest[0] & 0xFF, digest[1] & 0xFF, digest[2] & 0xFF);
+        } catch (Exception e) {
+            return "02:43:57:00:00:01";
+        }
+    }
 
     private final Map<Channel, Socket> sockets = new java.util.concurrent.ConcurrentHashMap<>();
     private final Object writeLock = new Object();
@@ -151,6 +201,8 @@ public final class CarLifeLink {
     private volatile boolean encryptionAsked;
     private volatile boolean aesAckSent;
     private volatile boolean mdEncryptReady;
+    private volatile boolean featureRequested;
+    private volatile boolean featuresSent;
     private volatile boolean videoInitSent;
     private volatile boolean videoStarted;
     private String mdBrand = "";
@@ -429,6 +481,7 @@ public final class CarLifeLink {
             case MSG_MD_VERSION: return "MD_VERSION";
             case MSG_MD_INFO: return "MD_INFO";
             case MSG_MD_PHONE_ELIGIBLE: return "MD_PHONE_ELIGIBLE";
+            case MSG_MD_FEATURE_REQUEST: return "MD_FEATURE_CONFIG_REQUEST";
             case MSG_MD_AUTHEN_RESPONSE: return "MD_AUTHEN_RESPONSE";
             case MSG_MD_START_ENCRYPT: return "MD_RSA_PUBLIC_KEY_REQ";
             case MSG_MD_AES_KEY: return "MD_AES_KEY";
@@ -621,24 +674,54 @@ public final class CarLifeLink {
                 }
                 sendCmd(MSG_RECEIVER_INFO, receiverInfo());
                 sendCmd(MSG_RECEIVER_ID, new Proto.Writer()
-                        .str(1, UUID.randomUUID().toString()).toByteArray());
+                        .str(1, officialDeviceInfo ? receiverId : UUID.randomUUID().toString()).toByteArray());
+                // 身份证明通过后立即主动声明能力配置（CarWith 4.x 依赖它才继续加密握手）；
+                // 若之后手机还会发 0x10051 请求，则再应答一次。
                 askContentEncryption();
                 break;
             }
             case MSG_MD_PHONE_ELIGIBLE: {
-                eligible = Proto.Reader.boolField(body, 1);
-                state("手机资格：" + (eligible ? "通过" : "被拒绝"));
-                if (!eligible) {
-                    close("手机端拒绝本次会话");
+                lastStep = "通道准入";
+                if (officialDeviceInfo) {
+                    // CarWith 4.1：0x1004B 是通道准入结果（{1:1}），必须回 0x1804C 确认，
+                    // 否则 CarWith 不会继续发 0x10051 能力请求，也就不会应用 DISABLE_RESOLUTION_OPTION。
+                    int admitted = Proto.Reader.intField(body, 1, 0);
+                    eligible = admitted == 1;
+                    state("通道准入：" + (eligible ? "通过" : "被拒绝"));
+                    if (!eligible) {
+                        close("手机端拒绝本次会话");
+                        break;
+                    }
+                    sendCmd(MSG_HU_AUTH_RESULT_ACK, new byte[0]);
+                } else {
+                    eligible = Proto.Reader.boolField(body, 1);
+                    state("手机资格：" + (eligible ? "通过" : "被拒绝"));
+                    if (!eligible) {
+                        close("手机端拒绝本次会话");
+                    }
                 }
                 break;
             }
+            case MSG_MD_FEATURE_REQUEST: {
+                lastStep = "能力协商";
+                boolean firstRequest = !featureRequested;
+                featureRequested = true;
+                d("手机请求能力配置 (0x10051)");
+                // 身份证明通过后已主动声明过一次，但 CarWith 只认收到 0x10051 请求后的能力响应：
+                // 这里必须再回一次，否则 DISABLE_RESOLUTION_OPTION 不生效，画布仍按全局分辨率缩放。
+                if (officialDeviceInfo && phoneVerified && (firstRequest || !featuresSent)) askContentEncryption();
+                break;
+            }
+            // 注：能力声明不能延迟到收到 0x10051 之后——实测 CarWith 若收不到 HU_FEATURES 会停住，
+            // 连加密握手都不会继续，因此身份证明通过后仍保持主动告知。
             case MSG_MD_START_ENCRYPT: {
                 lastStep = "RSA 公钥";
                 if (!phoneVerified || !eligible || encryptionAsked || rsaKeyPair != null || mdEncryptReady) {
                     return;
                 }
                 encryptionAsked = true;
+                // 兜底：CarWith 没来得及发 0x10051 就请求加密时，也要先把能力配置发出去。
+                if (officialDeviceInfo && !featuresSent) askContentEncryption();
                 KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
                 kpg.initialize(2048);
                 rsaKeyPair = kpg.generateKeyPair();
@@ -681,9 +764,23 @@ public final class CarLifeLink {
                 }
                 mdEncryptReady = true;
                 videoInitSent = true;
+                int initWidth = reqWidth, initHeight = reqHeight, initFps = reqFps;
+                CanvasResolver resolver = canvasResolver;
+                if (resolver != null) {
+                    try {
+                        int[] resolved = resolver.resolve(reqWidth, reqHeight, reqFps);
+                        if (resolved != null && resolved.length >= 3 &&
+                                resolved[0] >= 16 && resolved[1] >= 16 && resolved[2] > 0) {
+                            initWidth = resolved[0];
+                            initHeight = resolved[1];
+                            initFps = resolved[2];
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                }
                 sendCmd(MSG_VIDEO_INIT, new Proto.Writer()
-                        .int32(1, reqWidth).int32(2, reqHeight).int32(3, reqFps).toByteArray());
-                state("请求画布 " + reqWidth + "x" + reqHeight + "@" + reqFps);
+                        .int32(1, initWidth).int32(2, initHeight).int32(3, initFps).toByteArray());
+                state("请求画布 " + initWidth + "x" + initHeight + "@" + initFps);
                 break;
             }
             case MSG_VIDEO_INIT_DONE: {
@@ -738,18 +835,31 @@ public final class CarLifeLink {
     private void askContentEncryption() {
         try {
             Proto.Writer feature = new Proto.Writer().str(1, "CONTENT_ENCRYPTION").int32(2, 1);
+            // 与 HyperCar 一致：本应用不采集车机麦克风，VOICE_MIC=1 表示不用车机麦。
+            Proto.Writer voiceMic = officialDeviceInfo
+                    ? new Proto.Writer().str(1, "VOICE_MIC").int32(2, 1)
+                    : null;
             // CarWith keeps its own resolution policy unless it is told to disable it; without this the
             // canvas asked for in 0x18007 can come back with a different height (1024×608 → 1024×576).
             Proto.Writer resolution = officialDeviceInfo
                     ? new Proto.Writer().str(1, "DISABLE_RESOLUTION_OPTION").int32(2, 1)
                     : null;
-            Proto.Writer body = new Proto.Writer().int32(1, resolution == null ? 1 : 2)
+            int count = 1 + (voiceMic == null ? 0 : 1) + (resolution == null ? 0 : 1);
+            Proto.Writer body = new Proto.Writer().int32(1, count)
                     .message(2, feature.toByteArray());
+            if (voiceMic != null) {
+                body.message(2, voiceMic.toByteArray());
+            }
             if (resolution != null) {
                 body.message(2, resolution.toByteArray());
             }
             sendCmd(MSG_FEATURES, body.toByteArray());
-            state(resolution == null ? "已声明内容加密能力" : "已声明内容加密与固定分辨率能力");
+            if (featuresSent) {
+                d("已按手机请求重发能力配置");
+            } else {
+                featuresSent = true;
+                state(resolution == null ? "已声明内容加密能力" : "已声明内容加密与固定分辨率能力");
+            }
         } catch (IOException e) {
             d("发送能力声明失败：" + e);
         }
@@ -782,9 +892,12 @@ public final class CarLifeLink {
                 .str(10, android.os.Build.HARDWARE)
                 .str(11, android.os.Build.HOST)
                 .str(12, "carlocal")
-                .str(13, android.os.Build.MANUFACTURER)
-                .str(14, android.os.Build.MODEL)
+                .str(13, "CarWithin")
+                .str(14, deviceModel)
                 .str(15, android.os.Build.PRODUCT)
+                .str(19, android.os.Build.VERSION.RELEASE)
+                .str(23, btAddress)
+                .str(24, btName)
                 .toByteArray();
     }
 
@@ -1046,6 +1159,8 @@ public final class CarLifeLink {
         encryptionAsked = false;
         aesAckSent = false;
         mdEncryptReady = false;
+        featureRequested = false;
+        featuresSent = false;
         videoInitSent = false;
         videoStarted = false;
         mdBrand = "";

@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import java.io.IOException
 import java.net.Inet4Address
 import android.os.Binder
 import android.os.Build
@@ -77,7 +78,11 @@ internal fun resolveCarLifeCanvas(
     model: InstrumentModel,
     phoneWidth: Int,
     phoneHeight: Int,
-): Pair<Int, Int> = when (mode) {
+): Pair<Int, Int> {
+    // TA150 竖屏仪表窗口本身就是 480×800：CarLife 画布直接按 1:1 请求，
+    // 避免放大后再缩放、以及画布与帧比例不一致造成的黑边/半屏。
+    if (model == InstrumentModel.TIANYING_TA150) return 480 to 800
+    return when (mode) {
     CarLifeResolutionMode.PHONE_PROPORTIONAL ->
         proportionalCanvasSize(phoneWidth, phoneHeight, forceLandscape = true)
     CarLifeResolutionMode.INSTRUMENT_SMOOTH -> {
@@ -97,6 +102,7 @@ internal fun resolveCarLifeCanvas(
     CarLifeResolutionMode.HD_900 -> 1600 to 900
     CarLifeResolutionMode.HD_720 -> 1280 to 720
     CarLifeResolutionMode.SD_480 -> InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
+    }
 }
 
 internal fun browserCanvasSize(width: Int, height: Int): Pair<Int, Int>? {
@@ -289,6 +295,16 @@ class ProjectionService : Service() {
     private var pendingHostLaunch: (() -> Unit)? = null
     private var route: P2pController.Route? = null
     private var apRoute = false
+    private var yadeaApLink: YadeaApLink? = null
+    private var yadeaApPending: YadeaApLink? = null
+    private var yadeaApBusy = false
+    private var yadeaApGeneration = 0
+    private val yadeaCanvasLock = java.util.concurrent.locks.ReentrantLock()
+    private val yadeaCanvasChanged = yadeaCanvasLock.newCondition()
+    private var yadeaDisplayWidth = 0
+    private var yadeaDisplayHeight = 0
+    private var yadeaDisplayFps = 0
+    @Volatile private var yadeaCanvasSessionActive = false
     private var source: CarLifeSession? = null
     private var output: InstrumentOutput? = null
     private var browser: LanPreviewServer? = null
@@ -333,7 +349,7 @@ class ProjectionService : Service() {
                     EasyConnBleLink.Device(address, settings.getString("easyconn_ble_name", "EasyConn") ?: "EasyConn")
                 },
                 eryaBleDevice = settings.getString("erya_ble_address", null)?.let { address ->
-                    EryaBleLink.Device(address, settings.getString("erya_ble_name", "领骑仪表") ?: "领骑仪表")
+                    EryaBleLink.Device(address, settings.getString("erya_ble_name", "仪表") ?: "仪表")
                 })
         }
         vehicleBle = NinebotVehicleBle(this, ::record, ::vehicleNavigationChanged)
@@ -591,9 +607,19 @@ class ProjectionService : Service() {
             return
         }
         if (!apRoute) {
+            if (yadeaApBusy || yadeaApPending != null) {
+                yadeaApBusy = false
+                yadeaApGeneration++
+                val pending = yadeaApPending
+                yadeaApPending = null
+                runCatching { pending?.close() }
+                mutableState.update { it.copy(connecting = false, connection = "仪表未连接") }
+            }
             p2p.disconnect()
             return
         }
+        closeYadeaApLink()
+        yadeaApBusy = false
         stopOutput()
         apRoute = false
         route = null
@@ -654,10 +680,174 @@ class ProjectionService : Service() {
             return
         }
         if (model.is500rr) settings.edit().putString("gateway_" + model.name, address).apply()
+        closeYadeaApLink()
         apRoute = true
         route = target
         mutableState.update { it.copy(connected = true, connection = "已连接仪表热点 · AP") }
-        if (autoOutput) startOutput(false)
+        if (autoOutput) {
+            if (model == InstrumentModel.YADEA) restartYadeaCarLifeSession()
+            startOutput(false)
+        }
+    }
+
+    /** 扫描当前雅迪仪表热点（YD…ICM），按热点名称与 BSSID 推算密码后自动连接。 */
+    internal fun connectYadeaApAuto() {
+        if (state.value.model != InstrumentModel.YADEA) return
+        if (route != null || state.value.connecting || yadeaApBusy) return
+        val blocked = YadeaAp.blockReason(this)
+        if (blocked != null) {
+            mutableState.update { it.copy(connection = blocked) }
+            record(blocked)
+            return
+        }
+        val generation = ++yadeaApGeneration
+        yadeaApBusy = true
+        mutableState.update { it.copy(connecting = true, connection = "正在扫描雅迪仪表热点…", output = if (autoOutput) "正在扫描雅迪仪表热点…" else it.output) }
+        record("雅迪 AP：正在扫描名称以 YD 开头、ICM 结尾的仪表热点…")
+        val link = YadeaApLink(applicationContext) { lost ->
+            main.post {
+                if (route?.network() === lost) {
+                    record("雅迪仪表热点已断开")
+                    yadeaApLink = null
+                    if (apRoute) {
+                        yadeaApBusy = false
+                        disconnect()
+                    }
+                }
+            }
+        }
+        yadeaApPending = link
+        Thread({
+            try {
+                val candidates = link.scan { found ->
+                    if (found.isNotEmpty()) {
+                        record("雅迪 AP：扫描到 " + found.joinToString("、") { "${it.ssid}（${it.bssid}）" })
+                    }
+                }
+                if (candidates.isEmpty()) {
+                    throw IOException("未发现雅迪仪表热点，请确认仪表热点已开启并靠近仪表后重试")
+                }
+                val candidate = candidates.first()
+                record("雅迪 AP：选择 ${candidate.ssid}（${candidate.bssid}，${candidate.rssi} dBm），正在推算密码并直连…")
+                val network = link.connect(candidate.ssid, candidate.password, candidate.bssid)
+                val target = link.routeFor(network)
+                main.post {
+                    if (generation != yadeaApGeneration) {
+                        runCatching { link.close() }
+                        return@post
+                    }
+                    if (yadeaApPending === link) yadeaApPending = null
+                    if (state.value.model != InstrumentModel.YADEA || route != null || !yadeaApBusy) {
+                        runCatching { link.close() }
+                        yadeaApBusy = false
+                        mutableState.update { it.copy(connecting = false) }
+                        return@post
+                    }
+                    yadeaApLink = link
+                    apRoute = true
+                    route = target
+                    yadeaApBusy = false
+                    mutableState.update { it.copy(connected = true, connecting = false, connection = "已连接雅迪仪表热点 · AP") }
+                    record("雅迪 AP：已连接 ${candidate.ssid}（密码由热点名称与 BSSID 推算），仪表地址 ${target.remote().hostAddress}")
+                    if (autoOutput) {
+                        restartYadeaCarLifeSession()
+                        startOutput(false)
+                    }
+                }
+            } catch (error: Exception) {
+                runCatching { link.close() }
+                val reason = "雅迪 AP 连接失败：" + (error.message ?: error.javaClass.simpleName)
+                main.post {
+                    if (generation != yadeaApGeneration) return@post
+                    if (yadeaApPending === link) yadeaApPending = null
+                    record(reason)
+                    mutableState.update {
+                        it.copy(connecting = false, connection = reason, output = if (autoOutput) reason else it.output)
+                    }
+                    yadeaApBusy = false
+                }
+            }
+        }, "yadea-ap-auto").start()
+    }
+
+    private fun closeYadeaApLink() {
+        yadeaApGeneration++
+        val link = yadeaApLink
+        yadeaApLink = null
+        runCatching { link?.close() }
+        val pending = yadeaApPending
+        yadeaApPending = null
+        runCatching { pending?.close() }
+    }
+
+    private fun beginYadeaCanvasSession() {
+        yadeaCanvasLock.lock()
+        try {
+            yadeaDisplayWidth = 0
+            yadeaDisplayHeight = 0
+            yadeaDisplayFps = 0
+            yadeaCanvasSessionActive = true
+            yadeaCanvasChanged.signalAll()
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    private fun endYadeaCanvasSession() {
+        yadeaCanvasLock.lock()
+        try {
+            yadeaCanvasSessionActive = false
+            yadeaCanvasChanged.signalAll()
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    private fun noteYadeaDisplay(width: Int, height: Int, fps: Int) {
+        if (width !in 16..3840 || height !in 16..2160) return
+        yadeaCanvasLock.lock()
+        try {
+            yadeaDisplayWidth = width
+            yadeaDisplayHeight = height
+            if (fps > 0) yadeaDisplayFps = fps
+            yadeaCanvasChanged.signalAll()
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    /**
+     * 雅迪仪表会在握手时给出自己的显示窗口尺寸；5 寸仪表固定按 800×400 出图（见 MirrorSession.runYadea）。
+     * 让 CarWith/CarLife 直接按该尺寸渲染，避免先请求 848×480 再缩放/加黑边。
+     */
+    private fun awaitYadeaCanvas(reqWidth: Int, reqHeight: Int, reqFps: Int): IntArray {
+        val deadline = SystemClock.elapsedRealtime() + 4_000L
+        yadeaCanvasLock.lock()
+        try {
+            while (yadeaDisplayWidth <= 0 && yadeaCanvasSessionActive) {
+                val remain = deadline - SystemClock.elapsedRealtime()
+                if (remain <= 0) break
+                yadeaCanvasChanged.await(minOf(remain, 200L), java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            val width = if (yadeaDisplayWidth > 0) yadeaDisplayWidth else reqWidth
+            val height = if (yadeaDisplayHeight > 0) yadeaDisplayHeight else reqHeight
+            // 雅迪仪表 0x20 握手里还给了出图帧率（5 寸为 10 FPS）。按它向 CarWith 请求，
+            // 与 HyperCar/雅迪助手一致；请求 60 FPS 会让 CarWith 的编码/布局策略偏离仪表能力。
+            val fps = if (yadeaDisplayFps > 0) yadeaDisplayFps.coerceIn(5, 60) else reqFps
+            return intArrayOf(width, height, fps)
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    /** CarWith 按车机标识保存横竖屏/分辨率设置，固定标识才能让设置稳定复用。 */
+    private fun carLifeReceiverId(): String {
+        val prefs = getSharedPreferences("carlife_identity", MODE_PRIVATE)
+        val key = "receiver_id_" + state.value.model.name
+        prefs.getString(key, null)?.takeIf { it.isNotBlank() }?.let { return it }
+        val id = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString(key, id).apply()
+        return id
     }
 
     private fun vehicleTargetKey(): String? = vehicleBle.state.value.saved?.let {
@@ -777,15 +967,30 @@ class ProjectionService : Service() {
             profile.width() to profile.height()
         } else if (state.value.model == InstrumentModel.ZONGSHEN_RT250) {
             1280 to 720
+        } else if (state.value.model == InstrumentModel.YADEA) {
+            // 雅迪 5 寸仪表实际画面区为 800×400；仪表未连接时先按该尺寸请求，
+            // 连接后若为 6/7 寸，会由 CanvasResolver 按仪表协商尺寸向 CarWith 重新请求。
+            800 to 400
         } else {
             InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
         }
-        val effectiveFps = if (state.value.model.profile?.usesMtxHandshake() == true || state.value.model.is500rr) {
+        val effectiveFps = if (state.value.model.profile?.usesMtxHandshake() == true || state.value.model.is500rr ||
+            state.value.model == InstrumentModel.TIANYING_TA150) {
             state.value.model.profile?.let { minOf(state.value.fps, it.fps()) } ?: state.value.fps
         } else state.value.fps
         val session = CarLifeSession(effectiveFps, browserSize?.first ?: preferredWidth,
             browserSize?.second ?: preferredHeight,
             state.value.model == InstrumentModel.BROWSER && state.value.browserSound, host, retryStarterRestart)
+        if (host == LocalCarLifeHost.XIAOMI) {
+            session.link.setReceiverId(carLifeReceiverId())
+            // CarWith 的「我的车」按车机身份分别保存竖屏显示与分辨率；每个输出车型用独立身份，
+            // 避免天鹰 TA150（竖屏 480×800）与雅迪（横屏）互相覆盖 CarWith 的全局设置。
+            val modelLabel = state.value.model.title.substringBefore("（").trim()
+            session.link.setModelIdentity(state.value.model.name, "CarWithin $modelLabel")
+        }
+        if (state.value.model == InstrumentModel.YADEA && route != null) {
+            session.link.setCanvasResolver { width, height, fps -> awaitYadeaCanvas(width, height, fps) }
+        }
         source = session
         session.attach(previewSurface)
         val hostLabel = host?.title ?: "车联组件"
@@ -827,8 +1032,8 @@ class ProjectionService : Service() {
             val saved = state.value.eryaBleDevice
             val canBleReconnect = canReconnect && EryaBleLink.hasPermissions(this, scan = false)
             val message = when {
-                state.value.connecting -> "正在通过蓝牙与领骑仪表配网…"
-                saved == null -> "请先在输出设置中扫描并连接领骑仪表蓝牙"
+                state.value.connecting -> "正在通过蓝牙与天鹰 TA150 配网…"
+                saved == null -> "请先在输出设置中扫描并连接天鹰 TA150 仪表蓝牙"
                 !canBleReconnect -> "请在输出设置中授权蓝牙与 Wi-Fi 权限后连接仪表"
                 else -> "正在自动通过蓝牙重连 ${saved.name}…"
             }
@@ -898,7 +1103,9 @@ class ProjectionService : Service() {
         endVehicleNavigation()
         if (!state.value.testPattern) {
             stopOutput()
-            if (easyConnBleLink != null || eryaBleLink != null || state.value.model == InstrumentModel.ZONGSHEN_RC401 && apRoute) disconnect()
+            if (easyConnBleLink != null || eryaBleLink != null ||
+                state.value.model == InstrumentModel.ZONGSHEN_RC401 && apRoute ||
+                state.value.model == InstrumentModel.YADEA && apRoute) disconnect()
             mutableState.update { it.copy(output = "投屏已停止") }
         }
         session.close()
@@ -943,6 +1150,7 @@ class ProjectionService : Service() {
             ThinkerRideBle(applicationContext, device.address, model.byteCatBLE)
         } else null
         keepRunning()
+        if (model == InstrumentModel.YADEA) beginYadeaCanvasSession()
         lateinit var session: InstrumentOutput
         val profile = if (model == InstrumentModel.NINEBOT_FIVE) {
             StreamProfile(preset.width(), preset.height(), settings.fps.coerceAtMost(30),
@@ -984,12 +1192,13 @@ class ProjectionService : Service() {
                     if (output !== session) return@post
                     val activeSource = source
                     val sameRouteRetry = model == InstrumentModel.VOGE_SR250GT || model.is500rr
+                    val eryaRetry = model == InstrumentModel.TIANYING_TA150
                     val recover = !testPattern && autoOutput && activeSource != null &&
-                        (sameRouteRetry || model == InstrumentModel.NINEBOT_FIVE || model == InstrumentModel.NINEBOT_SEVEN) &&
+                        (sameRouteRetry || eryaRetry || model == InstrumentModel.NINEBOT_FIVE || model == InstrumentModel.NINEBOT_SEVEN) &&
                         route == target
                     stopOutput(reason)
                     if (recover) {
-                        val name = if (sameRouteRetry) model.title else "九号"
+                        val name = if (sameRouteRetry) model.title else if (eryaRetry) "天鹰 TA150" else "九号"
                         val delayMs = recovery.nextDelay(sameRouteRetry) ?: run {
                             record("$name 连续恢复失败，请检查连接后重新启动投屏")
                             return@post
@@ -1004,6 +1213,7 @@ class ProjectionService : Service() {
                     }
                 }
             },
+            onYadeaDisplay = { width, height, fps -> noteYadeaDisplay(width, height, fps) },
         )
         recovery.beginTransport()
         output = session
@@ -1020,8 +1230,11 @@ class ProjectionService : Service() {
             },
         ) }
         sender.execute {
-            if (profile.rc401()) Rc401Hotspot.withPower(this) { session.run() }
-            else session.run()
+            when {
+                profile.rc401() -> Rc401Hotspot.withPower(this) { session.run() }
+                profile.eryaH264() -> Rc401Hotspot.withPower(this, "CarWithin:TA150") { session.run() }
+                else -> session.run()
+            }
         }
     }
 
@@ -1029,7 +1242,11 @@ class ProjectionService : Service() {
         autoOutput = false
         endVehicleNavigation()
         stopOutput()
-        if (easyConnBleLink != null || eryaBleLink != null) disconnect()
+        if (easyConnBleLink != null || eryaBleLink != null ||
+            state.value.model == InstrumentModel.YADEA &&
+            (state.value.connected || state.value.connecting || apRoute || yadeaApLink != null || yadeaApPending != null)) {
+            disconnect()
+        }
     }
 
     private fun endVehicleNavigation() {
@@ -1040,6 +1257,7 @@ class ProjectionService : Service() {
     }
 
     private fun stopOutput(message: String = "投屏已停止") {
+        endYadeaCanvasSession()
         val session = output ?: return
         output = null
         session.stop()
@@ -1081,6 +1299,26 @@ class ProjectionService : Service() {
         if (settings.getString(key, null) == size) return
         settings.edit().putString(key, size).apply()
         mutableState.update { it.copy(browserScreens = savedBrowserScreens()) }
+    }
+
+    /**
+     * 雅迪仪表连上后按仪表协商尺寸重新向 CarLife/CarWith 请求画布。
+     * 如果用户先启动 CarLife、后连接雅迪热点，旧会话可能已按默认画布完成握手，需要重连一次才能换成仪表原生尺寸。
+     */
+    private fun restartYadeaCarLifeSession() {
+        val previous = source ?: return
+        if (state.value.model != InstrumentModel.YADEA) return
+        val host = previous.sessionHost
+        val retry = previous.sessionRetryStarter
+        source = null
+        pendingHostLaunch = null
+        previous.close()
+        record("正在按雅迪仪表画布重连 CarLife")
+        mutableState.update {
+            it.copy(carLifeRunning = false, pictureReady = false, fullAmapPending = false,
+                source = "正在按雅迪仪表画布重连 CarLife")
+        }
+        connectCarLifeSource(host, retry)
     }
 
     internal fun browserAddress(): Inet4Address? {
@@ -1230,6 +1468,7 @@ class ProjectionService : Service() {
         source = null
         session?.close()
         vehicleBle.close()
+        closeYadeaApLink()
         p2p.close()
         receiver.shutdownNow()
         sender.shutdown()
@@ -1258,6 +1497,8 @@ class ProjectionService : Service() {
     private inner class CarLifeSession(fps: Int, requestedWidth: Int, requestedHeight: Int, wifiSound: Boolean,
                                        private val host: LocalCarLifeHost?,
                                        private val retryStarterRestart: Boolean) : CarLifeLink.Callback, H264Decoder.Listener {
+        val sessionHost get() = host
+        val sessionRetryStarter get() = retryStarterRestart
         val browserAudio = if (wifiSound) BrowserAudioFeed() else null
         // CarWith routes USAGE_MEDIA to a privileged loopback mix even when capture is disabled.
         // Its navigation usage stays in the media volume group without feeding the replay back in.
@@ -1324,6 +1565,9 @@ class ProjectionService : Service() {
         private var height = requestedHeight
         private var lastPts = 0L
         private var lastReport = 0L
+        private var lastDecodedWidth = 0
+        private var lastDecodedHeight = 0
+        private var decodedSizeWarned = false
         private var closed = false
         @Volatile var hasPicture = false
             private set
@@ -1343,6 +1587,27 @@ class ProjectionService : Service() {
             this.height = height
             dispatch { mutableState.update { it.copy(width = width, height = height) } }
             onState("CarLife 已协商 " + width + "×" + height + " · " + fps + " FPS，等待画面")
+            if (xiaomi && (state.value.model == InstrumentModel.TIANYING_TA150 || state.value.model == InstrumentModel.YADEA)) {
+                val model = state.value.model
+                val profile = model.profile
+                if (profile != null && (profile.height() > profile.width()) != (height > width)) {
+                    val expectedPortrait = profile.height() > profile.width()
+                    record(
+                        "CarWith 返回" + (if (height > width) "竖屏" else "横屏") + "画布 " + width + "×" + height +
+                            "，与 " + model.title + " 的" + (if (expectedPortrait) "竖屏" else "横屏") + "仪表不一致，画面会很小或变形。" +
+                            "请打开 CarWith 设备设置，" +
+                            (if (expectedPortrait) "开启「竖屏显示」并填 ${profile.width()} x ${profile.height()}"
+                            else "关闭「竖屏显示」并把分辨率恢复为默认/自适应") +
+                            "，重新连接后生效",
+                    )
+                } else if (model == InstrumentModel.TIANYING_TA150 && (width != 480 || height != 800)) {
+                    record(
+                        "CarWith 返回画布 " + width + "×" + height +
+                            "，与天鹰 TA150 的 480×800 不一致，画面会被缩放/留边。请打开 CarWith 设备设置，" +
+                            "确认开启「竖屏显示」且自定义分辨率为 480 x 800，重新连接后生效",
+                    )
+                }
+            }
         }
 
         @Synchronized
@@ -1455,6 +1720,30 @@ class ProjectionService : Service() {
             lastRendered = rendered
             android.util.Log.i("CarWithinPreview", description + " · 解码输入丢帧 " + surfaceDecoder.dropped)
             dispatch { mutableState.update { it.copy(source = description, width = actualWidth, height = actualHeight) } }
+            val instrument = instrumentDecoder
+            if (instrument != null && hasPicture && state.value.model == InstrumentModel.YADEA) {
+                val decodedWidth = instrument.width
+                val decodedHeight = instrument.height
+                if (decodedWidth > 0 && decodedHeight > 0 &&
+                    (decodedWidth != lastDecodedWidth || decodedHeight != lastDecodedHeight)) {
+                    lastDecodedWidth = decodedWidth
+                    lastDecodedHeight = decodedHeight
+                    val negotiatedWidth = width
+                    val negotiatedHeight = height
+                    val mismatch = decodedWidth != negotiatedWidth || decodedHeight != negotiatedHeight
+                    val warn = mismatch && !decodedSizeWarned
+                    if (warn) decodedSizeWarned = true
+                    dispatch {
+                        record("CarWith 实际画面 " + decodedWidth + "×" + decodedHeight +
+                            "（协议画布 " + negotiatedWidth + "×" + negotiatedHeight + "）")
+                        if (warn) record(
+                            "CarWith 实际画面尺寸与协商画布不一致，雅迪仪表上画面会偏小或留边。" +
+                                "请打开 CarWith 设备设置，关闭「竖屏显示」并把分辨率恢复为默认/自适应" +
+                                "（或自定义 " + negotiatedWidth + " x " + negotiatedHeight + "），重新连接后生效",
+                        )
+                    }
+                }
+            }
             if (surfaceDecoder.needsKeyFrame && now - lastRequested >= 3000) {
                 lastRequested = now
                 receiver.execute { requestFrame() }

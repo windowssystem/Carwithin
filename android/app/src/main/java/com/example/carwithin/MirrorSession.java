@@ -19,6 +19,7 @@ public final class MirrorSession {
         default void finished(String reason) { finished(); }
         default void acknowledged(long elapsed) {}
         default void transportLost(String reason) { finished(reason); }
+        default void yadeaDisplay(int width, int height, int fps) {}
     }
     private static final class KcpLinkLost extends IOException {
         KcpLinkLost() { super("九号七寸 KCP 确认超时"); }
@@ -316,9 +317,11 @@ public final class MirrorSession {
                         packets[0]++;
                         bytes[0]+=data.length;
                     } else if (eryaSession != null) {
-                        eryaSession.send(data,timestamp,now);
-                        packets[0]++;
-                        bytes[0]+=data.length;
+                        if (eryaSession.send(data,timestamp,now)) {
+                            packets[0]++;
+                            bytes[0]+=data.length;
+                        }
+                        if(now-lastAckReport>=1000){listener.acknowledged(now);lastAckReport=now;}
                     } else if (zx != null) {
                         zx.send(data,timestamp,now);
                         packets[0]++;
@@ -411,6 +414,10 @@ public final class MirrorSession {
                     transportFailure = "无极 SR250GT 传输中断";
                 } else if (zx != null && zx.shouldReopen(e)) {
                     transportFailure = "张雪 500RR 传输中断";
+                } else if (eryaSession != null && e instanceof IOException) {
+                    String reason = e.getMessage() == null ? "" : e.getMessage();
+                    if (!reason.contains("仪表请求停止投屏") && !reason.contains("会话已停止"))
+                        transportFailure = "天鹰 TA150 传输中断" + (reason.isEmpty() ? "" : "：" + reason);
                 }
             }
         }
@@ -619,6 +626,10 @@ public final class MirrorSession {
             YadeaProtocol.Display display = connection.start(route);
             if (stopped) return;
             int width = display.width(), height = display.height(), fps = display.fps();
+            // 雅迪 5 寸仪表 0x20 回来的是 800×384，但屏幕画面区实际按 800×400 显示（雅迪助手的约定）；
+            // 按 384 出图会在上下各留一条黑边，接近全屏但铺不满。
+            if (width == 800 && height < 480) height = 400;
+            listener.yadeaDisplay(width, height, fps);
             listener.log("雅迪 JPEG / UDP：" + width + "×" + height + " / " + fps + "FPS；1434 字节分片，单帧上限 80 KiB");
             listener.stats("正在投屏 · " + width + "×" + height + " · JPEG · " + fps + " FPS，等待画面…");
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);

@@ -150,6 +150,21 @@ class YadeaProtocolTest {
     }
 
     @Test
+    fun yadeaCanvasCropsLetterboxedCarWithContentToFill() {
+        // CarWith 按 800×480 布局缩进 800×384 画布后，可见内容约 640×384；居中裁剪后应铺满整个画布。
+        assertArrayEquals(intArrayOf(0, 38, 640, 345), centerCropBounds(640, 384, 800, 384))
+        // 若直接收到 800×480 的横屏画面，居中裁剪成 800×384，宽度不再缩小。
+        assertArrayEquals(intArrayOf(0, 48, 800, 432), centerCropBounds(800, 480, 800, 384))
+        // 已经是目标比例时保持 1:1 不裁剪。
+        assertArrayEquals(intArrayOf(0, 0, 800, 384), centerCropBounds(800, 384, 800, 384))
+        // 方向不一致（竖屏内容放进横屏仪表）时不做裁剪放大，只等比完整显示。
+        val fitted = fitBounds(480, 800, 800, 384)
+        assertEquals(0f, fitted[1], 0.01f)
+        assertEquals(384f, fitted[3], 0.01f)
+        assertTrue(fitted[2] - fitted[0] < 300f)
+    }
+
+    @Test
     fun loopbackSessionNegotiatesSendsJpegAndFinishesGracefully() {
         val loopback = InetAddress.getByName("127.0.0.1") as Inet4Address
         val server = ServerSocket(0, 1, loopback)
