@@ -1,6 +1,215 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "副屏纯地图": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map only on secondary display"
+          }
+        }
+      }
+    },
+    "停止投屏后可切换。纯地图只影响外接画面，请在手机上操作。等待副屏或副屏断开时显示主屏。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop projection before switching. Map only affects external displays. Use your phone for touch controls. The main screen appears while waiting for the map or if it disconnects."
+          }
+        }
+      }
+    },
+    "九号右下角": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninebot bottom right"
+          }
+        }
+      }
+    },
+    "竖版卡片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertical card"
+          }
+        }
+      }
+    },
+    "实验档保留设备上报的电流符号，请与原厂 App 核对充放电方向。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental profiles keep the device's current sign. Check charging and discharging against the vendor app."
+          }
+        }
+      }
+    },
+    "达锂 / 百衡保护板（实验）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daly / 100Balance BMS (Experimental)"
+          }
+        }
+      }
+    },
+    "天邦达保护板（实验）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TianPower BMS (Experimental)"
+          }
+        }
+      }
+    },
+    "达锂": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daly"
+          }
+        }
+      }
+    },
+    "天邦达": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TianPower"
+          }
+        }
+      }
+    },
+    "只读实验档。依次尝试达锂 D2、81 和经典 A5，读取总压、电流和电量。单体与温度依协议提供。请与原厂 App 核对后再保存。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental, read only. Tries Daly D2, 81 and classic A5 for pack voltage, current and charge. Cells and temperatures depend on the protocol. Verify readings against the vendor app before saving."
+          }
+        }
+      }
+    },
+    "只读实验档。读取天邦达电量、电压、电流、温度和容量。与嘉佰达共用蓝牙服务，请按实际板型选择并核对读数。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental, read only. Reads TianPower charge, voltage, current, temperature and capacity. Shares a Bluetooth service with JBD. Select the actual board and verify readings."
+          }
+        }
+      }
+    },
+    "收到普通仪表回应，请核对九号 5 寸或 4.3 寸档位。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check whether your Ninebot display is 5 or 4.3 inches."
+          }
+        }
+      }
+    },
+    "收到七寸仪表回应，请核对九号 7 寸档位。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A 7-inch display replied. Check the Ninebot 7-inch preset."
+          }
+        }
+      }
+    },
+    "九号投屏端口被占用，请退出其他投屏应用，正在重试…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninebot ports are busy. Close other mirroring apps. Retrying…"
+          }
+        }
+      }
+    },
+    "九号 UDP 5012 或 5013 仍被占用，请退出其他投屏应用后重试。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninebot UDP port 5012 or 5013 is still busy. Close other mirroring apps and retry."
+          }
+        }
+      }
+    },
+    "恢复仪表投屏页": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore dashboard mirroring"
+          }
+        }
+      }
+    },
+    "请求已发送，请查看仪表": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request sent. Check the dashboard."
+          }
+        }
+      }
+    },
+    "未能发送，请检查仪表连接": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not send. Check the connection."
+          }
+        }
+      }
+    },
+    "仪表仍在回应，正在等待新的 CarPlay 画面。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dashboard responding. Waiting for a new CarPlay frame."
+          }
+        }
+      }
+    },
     "五羊本田 NWT150 Pro（2025 款）": {
       "extractionState": "manual",
       "localizations": {

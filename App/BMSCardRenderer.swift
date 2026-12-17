@@ -9,8 +9,75 @@ enum BMSCardRenderer {
             ? "连接失联，等待恢复" : "等待电池数据"]
     }
 
+    private static func verticalCard(_ reading: ANTBMSReading?, configuration: ANTBMSCardConfiguration,
+                                     status: String) -> CGImage? {
+        let height = reading != nil ? 396 : configuration.lossDisplay == .compact ? 68 : 128
+        guard let context = CGContext(data: nil, width: 320, height: height, bitsPerComponent: 8, bytesPerRow: 1280,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.setFillColor(CGColor(gray: 0, alpha: configuration.background.opacity))
+        context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: 320, height: height), cornerWidth: 22, cornerHeight: 22, transform: nil))
+        context.fillPath()
+        let white = CGColor(gray: 1, alpha: 1), muted = CGColor(gray: 0.82, alpha: 1)
+        let accent = reading?.hasAlarm == true ? CGColor(red: 1, green: 0.68, blue: 0.24, alpha: 1)
+            : CGColor(red: 0.36, green: 0.94, blue: 0.86, alpha: 1)
+        func label(_ text: String, y: CGFloat, size: CGFloat, width: CGFloat = 284,
+                   align: CGFloat = 0.5, color: CGColor) {
+            let font = CTFontCreateWithName("HelveticaNeue-Bold" as CFString, size, nil)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]))
+            let box = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            let scale = min(1, width / max(1, box.width))
+            context.saveGState()
+            context.translateBy(x: 18 + (284 - box.width * scale) * align, y: CGFloat(height) - y)
+            context.scaleBy(x: scale, y: scale)
+            context.textMatrix = .identity
+            context.textPosition = CGPoint(x: -box.minX, y: -box.midY)
+            CTLineDraw(line, context)
+            context.restoreGState()
+        }
+        guard let reading, let primary = configuration.fields.first else {
+            if configuration.lossDisplay == .compact {
+                label("BMS · 无数据", y: 34, size: 34, color: muted)
+            } else {
+                label("BMS", y: 36, size: 36, color: muted)
+                label(lossLines(status: status)[1], y: 88, size: 34, color: white)
+            }
+            return context.makeImage()
+        }
+        let others = configuration.fields.dropFirst()
+        let header: CGFloat = others.isEmpty ? 396 : others.count <= 3 ? 150 : 112
+        let metric = primary.displayMetric(reading)
+        label(primary.title, y: header * 0.23, size: 26, width: 154, align: 0, color: muted)
+        label(reading.hasAlarm ? "告警" : reading.family.shortName, y: header * 0.23, size: 26,
+              width: 112, align: 1, color: reading.hasAlarm ? accent : muted)
+        label(metric.value + metric.unit, y: header * 0.65, size: min(110, header * 0.62), color: accent)
+        guard !others.isEmpty else { return context.makeImage() }
+        let row = (384 - header) / CGFloat(others.count)
+        for (index, field) in others.enumerated() {
+            let top = header + CGFloat(index) * row
+            context.setFillColor(CGColor(gray: 1, alpha: index == 0 ? 0.38 : 0.17))
+            context.fill(CGRect(x: 18, y: 396 - top, width: 284, height: 1.5))
+            let metric = field.displayMetric(reading)
+            let title: String
+            switch field {
+            case .temperature: title = "最高温"
+            case .cellDelta: title = "压差"
+            case .capacitySummary: title = "余/总"
+            case .remaining: title = "剩余"
+            default: title = field.title
+            }
+            label(title, y: top + row / 2, size: min(29, row * 0.64), width: 84, align: 0, color: muted)
+            label(metric.value + metric.unit, y: top + row / 2, size: min(42, row * 0.74), width: 192, align: 1, color: white)
+        }
+        return context.makeImage()
+    }
+
     static func render(_ reading: ANTBMSReading?, configuration: ANTBMSCardConfiguration, status: String = "") -> CGImage? {
         if reading == nil, configuration.lossDisplay == .hidden { return nil }
+        if configuration.style == .vertical {
+            return verticalCard(reading, configuration: configuration, status: status)
+        }
         let fields = configuration.fields
         let secondaryCount = max(0, fields.count - 1)
         let rows = secondaryCount <= 2 ? secondaryCount : (secondaryCount + 1) / 2

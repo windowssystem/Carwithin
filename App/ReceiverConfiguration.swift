@@ -16,7 +16,8 @@ struct ReceiverConfiguration {
     var wifiChannel: UInt8 = 36
     var audioEnabled = true
     var browserAudio = false
-    var tracksLocalOpeningPicture = false
+    var externalMapEnabled = false
+    var usesLocalIOS16Compatibility = false
     var airPlayStreamID: UUID?
     var rightHandDrive = false
     var videoOutputPort: UInt16?

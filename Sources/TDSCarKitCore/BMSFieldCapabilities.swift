@@ -42,6 +42,7 @@ public struct BMSFieldCapabilities: Equatable {
         guard reading.family == family else { return }
         let nextVariant: String
         switch family {
+        case .daly: nextVariant = reading.extraDetails["协议"] ?? family.rawValue
         case .jikong: nextVariant = reading.extraDetails["协议"] == "JK04" ? "JK04" : "JK02"
         case .yanyang: nextVariant = reading.extraDetails["协议"]?.contains("旧 A") == true ? "旧 A" : "B"
         default: nextVariant = family.rawValue
@@ -53,6 +54,10 @@ public struct BMSFieldCapabilities: Equatable {
     }
     private static func excluded(family: BMSFamily, variant: String?) -> Set<Field> {
         switch family {
+        case .daly where variant == "A5": return [.capacity, .capacitySummary, .remaining, .temperature, .cellDelta]
+        case .daly where variant == "81": return [.capacity, .capacitySummary, .remaining]
+        case .daly: return [.capacity, .capacitySummary]
+        case .tianpower: return [.cellDelta]
         case .xiaoha: return Set(Field.allCases).subtracting([.charge])
         case .jikong where variant == "JK04": return [.charge, .current, .power, .temperature, .capacity, .remaining]
         case .yanyang where variant == "旧 A": return [.charge, .current, .power, .capacity, .remaining]

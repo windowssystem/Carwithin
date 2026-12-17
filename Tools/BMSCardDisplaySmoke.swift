@@ -17,6 +17,16 @@ struct BMSCardDisplaySmoke {
         precondition(old.width == 640 && old.height == 122)
         try save(old, "classic", in: directory)
         print("PASS: production renderer preserves classic two-line dimensions")
+        var corner = classic
+        corner.useNinebotCorner()
+        let tall = try require(BMSCardRenderer.render(reading, configuration: corner))
+        precondition(tall.height > tall.width)
+        for (width, height) in [(480,272),(848,480),(1024,600),(1600,770)] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            let frame = corner.overlayFrame(in: bounds, imageSize: CGSize(width: tall.width, height: tall.height))
+            precondition(bounds.contains(frame) && frame.minY > bounds.height * 0.55 && frame.minX > bounds.width * 0.75)
+        }
+        print("PASS: vertical card below the speed panel on four landscape canvases")
         for scene in ANTBMSCardConfiguration.Scene.allCases {
             var card = classic; card.apply(scene)
             let image = try require(BMSCardRenderer.render(reading, configuration: card))

@@ -273,8 +273,9 @@ struct Ninebot43Smoke {
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
         let output = NinebotOutput()
         defer { output.stop() }
+        let suggested = DispatchSemaphore(value: 0)
         output.start(localAddress: localAddress, targetAddress: "127.0.0.1", mode: .fiveInch,
-                     onState: { _ in }, onLog: { _ in }, requestKeyframe: {})
+                     onState: { _ in }, onLog: { if $0.contains("七寸仪表回应") { suggested.signal() } }, requestKeyframe: {})
         func readPicture(timeout: Int32) throws -> Data {
             guard try video.hasDatagram(timeoutMilliseconds: timeout) else {
                 throw Failure("5-inch dashboard received no starting picture after its first control reply")
@@ -291,6 +292,15 @@ struct Ninebot43Smoke {
         let probe = try control.receive(timeoutMilliseconds: 3_000)
         _ = try readPicture(timeout: 3_000) // The instrument was not ready for this picture.
         let reply = acknowledgement(for: probe)
+        var other = reply
+        other[3] = 5
+        other.append(Data(repeating: 0, count: 4))
+        other[12] ^= 1
+        try control.reply(other)
+        try require(suggested.wait(timeout: .now() + 0.06) == .timedOut, "Stale counter triggered mismatch")
+        other[12] ^= 1
+        try control.reply(other)
+        try require(suggested.wait(timeout: .now() + 1) == .success, "Seven-inch mismatch was not reported")
         try control.reply(reply)
         let units = try AnnexB.units(in: readPicture(timeout: 350))
         var sets = VideoParameterSets(codec: .h264)
@@ -300,6 +310,9 @@ struct Ninebot43Smoke {
         try control.reply(reply)
         let resent = try video.hasDatagram(timeoutMilliseconds: 150)
         try require(!resent, "A duplicate response restarted the static picture")
+        try control.reply(Data([0x81,204,0,3,0,0,0,1,0,0,0,0,1,0,0,0]))
+        let repair = try AnnexB.units(in: readPicture(timeout: 300))
+        try require(repair.contains(where: VideoCodec.h264.isRandomAccess), "Missing IDR after loss report")
         output.stop()
         let closeDeadline = ProcessInfo.processInfo.systemUptime + 2
         while try control.receive(timeoutMilliseconds: 1_500) != NinebotH264Packetizer.bye {
@@ -322,6 +335,53 @@ struct Ninebot43Smoke {
         print("PASS: a late 5-inch dashboard decodes the cached map at 848×480 and ignores duplicate replies")
     }
 
+    private static func kcpAck(_ push: Data, next: UInt32) -> Data {
+        var packet = Data(push.prefix(16))
+        packet[4] = 82
+        packet[5] = 0
+        withUnsafeBytes(of: next.littleEndian) { packet.append(contentsOf: $0) }
+        packet.append(Data(repeating: 0, count: 4))
+        return packet
+    }
+
+    private static func testSevenInchProbe() throws {
+        let peer = try InstrumentPort()
+        let socket = try NinebotUDPSocket(localIP: "127.0.0.1", localPort: 0, remoteIP: "127.0.0.1", remotePort: peer.port)
+        let sender = try NinebotKCPVideo(socket: socket, conversation: 0)
+        let queued = try sender.enqueueFrame([Data([1, 2, 3])])
+        try require(queued, "Initial KCP frame was rejected")
+        // Cross the UInt32 KCP clock rollover while the peer is slow.
+        let start = Double(UInt32.max - 1000) / 1000
+        _ = try sender.poll(at: start)
+        let push = try peer.receive()
+        try require(sender.canAcceptFrame(at: start + 1), "Initial video probe ended too early")
+        _ = try sender.poll(at: start + 2.1)
+        try require(!sender.canAcceptFrame(at: start + 2.1), "Unanswered probe kept encoding")
+        let retry = try peer.receive()
+        try require(push[12..<16] == retry[12..<16], "KCP stopped retransmitting during probe pause")
+        try peer.reply(kcpAck(push, next: 1))
+        // sendto can finish before the nonblocking receive queue is readable.
+        var confirmed = false
+        for tick in 0..<50 {
+            switch try sender.poll(at: start + 2.2 + Double(tick) / 1000) {
+            case .acknowledged: confirmed = true
+            case .resumeAt: throw Failure("Ordinary ACK unexpectedly reset KCP")
+            case .waiting: usleep(1000)
+            }
+            if confirmed { break }
+        }
+        try require(confirmed, "Lost delayed ACK")
+        try require(sender.canAcceptFrame(at: start + 2.2), "Video did not resume after delayed ACK")
+        try peer.reply(kcpAck(push, next: 9999))
+        for tick in 0..<10 {
+            usleep(1000)
+            guard case .waiting = try sender.poll(at: start + 2.3 + Double(tick) / 1000) else {
+                throw Failure("Late ACK moved a live sender")
+            }
+        }
+        print("PASS: 7-inch pauses new encodes, retransmits, accepts delayed ACK across clock rollover and keeps live sequence")
+    }
+
     private static func testSevenInchReconnect(localAddress: String, frame: H264EncodedFrame) throws {
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
@@ -331,10 +391,12 @@ struct Ninebot43Smoke {
         let recovery = DispatchSemaphore(value: 0)
         let disconnected = DispatchSemaphore(value: 0)
         let videoTimedOut = DispatchSemaphore(value: 0)
+        let videoConfirmed = DispatchSemaphore(value: 0)
         let output = NinebotOutput()
         defer { output.stop() }
         output.start(localAddress: localAddress, targetAddress: "127.0.0.1", mode: .sevenInch,
                      onState: { _ in }, onLog: { message in
+                         if message.contains("已确认收到 KCP") { videoConfirmed.signal() }
                          if message.contains("UDP 暂停") {
                              disconnected.signal()
                              if message.contains("KCP") { videoTimedOut.signal() }
@@ -351,14 +413,16 @@ struct Ninebot43Smoke {
             try control.reply(response)
         }
 
-        func expectKeyframe(_ conversation: UInt8) throws {
+        @discardableResult
+        func expectKeyframe(_ conversation: UInt8, sequence: UInt32 = 0) throws -> Data {
             let deadline = ProcessInfo.processInfo.systemUptime + 2
             while ProcessInfo.processInfo.systemUptime < deadline {
                 guard try video.hasDatagram(timeoutMilliseconds: 100) else { continue }
                 let data = try video.receive()
                 // KCP PUSH header (24 bytes), then the first private RTP fragment of an IDR.
                 if data.count > 44, data.prefix(4).elementsEqual([conversation, 0, 0, 0]),
-                   data[4] == 81, data[24] == 0x90, data[41] & 0x13 == 0x11 { return }
+                   data[4] == 81, data[24] == 0x90, data[41] & 0x13 == 0x11,
+                   data[12..<16].elementsEqual(withUnsafeBytes(of: sequence.littleEndian) { Array($0) }) { return data }
             }
             throw Failure("No independently decodable frame on 7-inch conversation \(conversation)")
         }
@@ -370,7 +434,7 @@ struct Ninebot43Smoke {
         try reply(current, conversation: 22)
         try reply(delayed, conversation: 11)
         try require(recovery.wait(timeout: .now() + 2) == .success, "Lost the new 7-inch conversation")
-        try expectKeyframe(22)
+        let beforeLoss = try expectKeyframe(22)
         try require(recovery.wait(timeout: .now() + 0.1) == .timedOut, "An older reply restored the old conversation")
 
         wifi.current = nil
@@ -385,7 +449,21 @@ struct Ninebot43Smoke {
         try require(!prematureVideo, "7-inch output reused a reply from before the rejoin")
         try reply(rejoined, conversation: 22)
         try require(recovery.wait(timeout: .now() + 2) == .success, "No recovery when the dashboard reused its conversation ID")
-        try expectKeyframe(22)
+        let restarted = try expectKeyframe(22)
+
+        // The instrument kept its receive cursor across Wi-Fi loss. An ACK
+        // echoing an earlier transmission must not clear the new send queue.
+        try video.reply(kcpAck(beforeLoss, next: 8192))
+        try video.reply(kcpAck(restarted, next: 8192) + Data([0]))
+        try require(videoConfirmed.wait(timeout: .now() + 0.08) == .timedOut, "Stale or malformed ACK confirmed video")
+        let ahead = kcpAck(restarted, next: 4096)
+        try video.reply(ahead + ahead)
+        let aligned = try expectKeyframe(22, sequence: 4096)
+        try require(videoConfirmed.wait(timeout: .now() + 0.05) == .timedOut, "Cursor repair confirmed video before new ACK")
+        try video.reply(ahead)
+        try video.reply(kcpAck(aligned, next: 4097))
+        try require(videoConfirmed.wait(timeout: .now() + 1) == .success, "No video confirmation after cursor repair")
+        print("PASS: 7-inch same-conversation reconnect resumes with IDR at peer sequence 4096 and waits for a new ACK")
 
         // Keep control healthy while the instrument stops acknowledging the video channel.
         let ackDeadline = ProcessInfo.processInfo.systemUptime + 12
@@ -444,6 +522,7 @@ struct Ninebot43Smoke {
             throw Failure("Missing mirrored test keyframe")
         }
         try testFiveInchFirstReply(localAddress: localAddress, frame: frame)
+        try testSevenInchProbe()
         try testSevenInchReconnect(localAddress: localAddress, frame: frame)
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
@@ -486,6 +565,27 @@ struct Ninebot43Smoke {
         try require(recovered, "Dashboard kept the old map after a valid recovery IDR")
         print("PASS: 4.3-inch JPEG shows the new map after an interrupted decode and a single immediate IDR")
 
+        // Drop both requests around decoder restart. An acknowledged dashboard
+        // must get another chance even if the source map remains static.
+        lock.withLock { interruptDecoder = true }
+        output.append(frame.data, codec: .h264, keyframe: true)
+        for timeout in [1.0, 1.0, 2.4] {
+            try require(recoveryRequest.wait(timeout: .now() + timeout) == .success, "Missing delayed recovery request")
+        }
+        while try control.hasDatagram(timeoutMilliseconds: 0) {
+            try control.reply(acknowledgement(for: control.receive()))
+        }
+        while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
+        output.append(frame.data, codec: .h264, keyframe: true)
+        let delayedMapDeadline = ProcessInfo.processInfo.systemUptime + 2
+        var updated = false
+        while !updated, ProcessInfo.processInfo.systemUptime < delayedMapDeadline {
+            let jpeg = try receiveJPEG(from: video)
+            updated = (try? verifyColorBars(in: jpeg, mirrored: false)) != nil
+        }
+        try require(updated, "Delayed keyframe did not replace the old map")
+        print("PASS: delayed 4.3-inch recovery after two unanswered IDR requests")
+
         // Sparse map updates arrive out of phase with the heartbeat timer. Time
         // a complete local JPEG after the previous frame's 100 ms budget expires.
         var deliveryTimes: [Double] = []
@@ -512,6 +612,7 @@ struct Ninebot43Smoke {
             let probe = try control.receive(timeoutMilliseconds: 2_000)
             try control.reply(acknowledgement(for: probe))
         }
+        try require(recoveryRequest.wait(timeout: .now()) == .timedOut, "Recovery continued after a decoded picture")
         while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
         try verifyColorBars(in: receiveJPEG(from: video), mirrored: true)
 
@@ -535,7 +636,26 @@ struct Ninebot43Smoke {
         print("PASS: the production 4.3-inch sender waits for a reply, produces 480×272 JPEGs and closes on loss of contact")
     }
 
+    private static func testFeedback() throws {
+        var link = NinebotLinkQuality()
+        let rr = Data([0x81,201,0,7, 0,0,0,1, 0,0,0,7, 13] + [UInt8](repeating: 0, count: 19))
+        try require(NinebotLinkQuality.indicatesLoss(rr, videoSSRC: 7), "Missed RTCP report")
+        try require(!NinebotLinkQuality.indicatesLoss(rr, videoSSRC: 0), "Foreign source accepted")
+        try require(!NinebotLinkQuality.indicatesLoss(rr.dropLast(), videoSSRC: 7), "Partial report accepted")
+        try require(!NinebotLinkQuality.indicatesLoss(NinebotJPEGPacketizer.heartbeat(counter: 4), videoSSRC: 0), "Echo counted as loss")
+        link.reply(after: 0.3, at: 1)
+        try require(link.level == 0, "Single jitter spike changed quality")
+        link.reply(after: 0.2, at: 2)
+        try require(link.bitrate < 1_500_000 && link.jpegQuality < 0.8, "No response to sustained delay")
+        try require(link.loss(at: 4) && !link.loss(at: 4.1), "Loss cooldown missing")
+        try require(link.loss(at: 6) && link.level == 3, "No sustained loss response")
+        for tick in 7...30 { link.reply(after: 0.02, at: Double(tick)) }
+        try require(link.level == 0 && link.bitrate == 1_500_000 && link.jpegQuality == 0.8, "Quality did not recover")
+        print("PASS: validated loss feedback, bounded adaptation, cooldown and clean-link recovery")
+    }
+
     static func main() throws {
+        try testFeedback()
         for code in [EAGAIN, EWOULDBLOCK, ENOBUFS, EINTR, ECONNREFUSED] {
             try require(NinebotSocketError.operation("UDP", code).isTransient, "Unexpected session-ending errno \(code)")
         }

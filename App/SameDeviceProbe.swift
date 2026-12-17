@@ -56,7 +56,7 @@ final class SameDeviceProbe {
                 if !self.requested && !self.controlVerified {
                     self.finish(CWL("配件识别已完成，iPhone 尚未允许启动 CarPlay。"))
                 } else if self.expectsLocalControl && !self.controlVerified {
-                    if configuration.tracksLocalOpeningPicture && self.milestone == nil {
+                    if configuration.usesLocalIOS16Compatibility && self.milestone == nil {
                         self.finish(CWL("已请求启动 CarPlay，45 秒内未收到控制连接。请检查 Wi-Fi 后重试。"))
                     } else {
                         self.finish(CWL("CarPlay 控制连接尚未通过验证，请检查 Wi-Fi 后重试。"))

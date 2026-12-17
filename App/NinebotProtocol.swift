@@ -84,7 +84,7 @@ final class NinebotJPEGPacketizer {
     static let headerSize = 20
     static let chunkSize = 1_400
 
-    private let ssrc: UInt32
+    let ssrc: UInt32
     private(set) var sequence: UInt16 = 0
     private var packetCount: UInt32 = 0
     private var octetCount: UInt32 = 0
@@ -255,5 +255,61 @@ private extension Array where Element == UInt8 {
         (UInt32(self[index + 1]) << 8) |
         (UInt32(self[index + 2]) << 16) |
         (UInt32(self[index + 3]) << 24)
+    }
+}
+
+// Feedback formats and pacing ideas: Fancy (zyfzsi/NinebotDash, ba7f780).
+// Only process loss feedback after a matched heartbeat. Never count it as liveness.
+struct NinebotLinkQuality {
+    private(set) var level = 0
+    private(set) var reports = 0
+    private(set) var rttMS = 0
+    private var slow = 0
+    private var good = 0
+    private var lastChange = -Double.infinity
+    private var lastLoss = -Double.infinity
+    var bitrate: Int { [1_500_000, 1_200_000, 950_000, 750_000][level] }
+    var jpegQuality: Double { [0.80, 0.70, 0.60, 0.50][level] }
+
+    static func indicatesLoss(_ data: Data, videoSSRC: UInt32) -> Bool {
+        let bytes = [UInt8](data)
+        guard bytes.count >= 16,
+              (Int(bytes[2]) * 256 + Int(bytes[3]) + 1) * 4 == bytes.count else { return false }
+        if bytes[0] == 0x81, bytes[1] == 204, bytes.count == 16 {
+            return bytes.readBE32(at: 4) == 1 && bytes.readLE32(at: 12) > 0
+        }
+        // A single complete RTCP receiver report for this stream, >= 5% loss.
+        return bytes.count == 32 && bytes[0] == 0x81 && bytes[1] == 201 &&
+            bytes.readBE32(at: 8) == videoSSRC && bytes[12] >= 13
+    }
+
+    mutating func reply(after seconds: Double, at now: Double) {
+        rttMS = Int((seconds * 1000).rounded())
+        slow = rttMS >= 150 ? slow + 1 : 0
+        good = rttMS < 80 && now - lastLoss >= 2 ? good + 1 : 0
+        if slow >= 2 {
+            reduce(at: now)
+        } else if good >= 6, level > 0, now - lastChange >= 6 {
+            level -= 1
+            good = 0
+            lastChange = now
+        }
+    }
+
+    // Rate limit both the quality change and any associated IDR request.
+    mutating func loss(at now: Double) -> Bool {
+        guard now - lastLoss >= 1 else { return false }
+        lastLoss = now
+        reports += 1
+        reduce(at: now)
+        return true
+    }
+
+    private mutating func reduce(at now: Double) {
+        good = 0
+        guard level < 3, now - lastChange >= 2 else { return }
+        level += 1
+        lastChange = now
+        slow = 0
     }
 }

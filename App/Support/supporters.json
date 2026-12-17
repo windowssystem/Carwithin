@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "revision": 2026121002,
-  "updated_at": "2026-12-10",
+  "revision": 2026121401,
+  "updated_at": "2026-12-14",
   "supporters": [
     {
       "id": "s0001",
@@ -1342,6 +1342,126 @@
       "id": "s0326",
       "name": "麦当当",
       "color": "standard"
+    },
+    {
+      "id": "s0327",
+      "name": "**杰",
+      "color": "blue"
+    },
+    {
+      "id": "s0328",
+      "name": "**昊",
+      "color": "standard"
+    },
+    {
+      "id": "s0329",
+      "name": "**涛",
+      "color": "standard"
+    },
+    {
+      "id": "s0330",
+      "name": "*贤",
+      "color": "standard"
+    },
+    {
+      "id": "s0331",
+      "name": "**琛",
+      "color": "standard"
+    },
+    {
+      "id": "s0332",
+      "name": "**佳",
+      "color": "blue"
+    },
+    {
+      "id": "s0333",
+      "name": "**阳",
+      "color": "standard"
+    },
+    {
+      "id": "s0334",
+      "name": "*强",
+      "color": "gold"
+    },
+    {
+      "id": "s0335",
+      "name": "**辉",
+      "color": "standard"
+    },
+    {
+      "id": "s0336",
+      "name": "*鸿",
+      "color": "standard"
+    },
+    {
+      "id": "s0340",
+      "name": "*敬",
+      "color": "blue"
+    },
+    {
+      "id": "s0341",
+      "name": "**一",
+      "color": "standard"
+    },
+    {
+      "id": "s0344",
+      "name": "**健",
+      "color": "gold"
+    },
+    {
+      "id": "s0345",
+      "name": "*超",
+      "color": "standard"
+    },
+    {
+      "id": "s0348",
+      "name": "**林",
+      "color": "gold"
+    },
+    {
+      "id": "s0350",
+      "name": "**艳",
+      "color": "standard"
+    },
+    {
+      "id": "s0352",
+      "name": "**胤",
+      "color": "blue"
+    },
+    {
+      "id": "s0353",
+      "name": "**军",
+      "color": "blue"
+    },
+    {
+      "id": "s0354",
+      "name": "**军",
+      "color": "green"
+    },
+    {
+      "id": "s0355",
+      "name": "*勇",
+      "color": "blue"
+    },
+    {
+      "id": "s0356",
+      "name": "Y",
+      "color": "green"
+    },
+    {
+      "id": "s0357",
+      "name": "iBoa",
+      "color": "standard"
+    },
+    {
+      "id": "s0358",
+      "name": "摩托驴拉⁰⁷¹³",
+      "color": "gold"
+    },
+    {
+      "id": "s0359",
+      "name": "&暴伊司^_^",
+      "color": "standard"
     }
   ],
   "contributors": [
@@ -1370,7 +1490,7 @@
       "github": "SDDW007"
     }
   ],
-  "updated_through": "2026-12-10T16:15:00+08:00",
+  "updated_through": "2026-12-14T15:14:00+08:00",
   "ember_supporter_ids": [
     "s0173",
     "s0200",

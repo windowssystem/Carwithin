@@ -389,7 +389,13 @@ func pxcPullSession(identity: TailingIdentity, variant: PxcConnection.Variant) t
     defer { video.close() }
     try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "600RS handshake completed")
     try startResult.get()?.get()
-    try ns150gxExpect(connection.mediaSize == .init(width: 800, height: 360, fps: 30), "600RS negotiated size")
+    try ns150gxExpect(connection.mediaSize == .init(width: 800, height: 360, fps: variant == .ns125la ? 24 : 30), "PXC negotiated size")
+    func checkFront() throws {
+        let message = try TailingProtocol.readControl { try data.readExactly($0, timeout: 2) }
+        try ns150gxExpect(message.command == 0x201d0 && message.payload.isEmpty, "NS125LA switch front")
+    }
+    if variant == .ns125la { try checkFront() }
+    try ns150gxExpect(try !connection.requestMirrorPage(), "no manual switch before sending video")
 
     let sample = Data([0, 0, 0, 1, 0x65, 0x88])
     for _ in 0..<3 {
@@ -413,6 +419,17 @@ func pxcPullSession(identity: TailingIdentity, variant: PxcConnection.Variant) t
         let header = try video.readExactly(4, timeout: 2)
         try ns150gxExpect(header.uint32LE(0) == UInt32(sample.count), "600RS frame length")
         try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "600RS frame bytes")
+    }
+    if variant == .ns125la {
+        try checkFront() // existing first-frame command
+        try ns150gxExpect(try connection.requestMirrorPage(), "NS125LA manual request")
+        try checkFront()
+        try ns150gxExpect(try !connection.requestMirrorPage(), "duplicate manual request")
+        connection.close()
+        try ns150gxExpect(try !connection.requestMirrorPage(), "manual request after close")
+        print("PASS: NS125LA manual mirror page, duplicate suppression and close")
+    } else {
+        try ns150gxExpect(try !connection.requestMirrorPage(), "unrelated PXC manual request")
     }
 }
 

@@ -23,7 +23,7 @@ PYTHON
     "$project_root/Sources/TDSCarKitCore/VideoCodec.swift" \
     "$project_root/Sources/TDSCarKitCore/AnnexB.swift" \
     "$project_root/App/TailingDisplayProfile.swift" "$project_root/App/TailingProtocol.swift" \
-    "$project_root/App/InstrumentVideoCanvas.swift" "$project_root/App/ZeehoOutput.swift" \
+    "$project_root/App/ProjectionMemory.swift" "$project_root/App/InstrumentVideoCanvas.swift" "$project_root/App/ZeehoOutput.swift" \
     "$project_root/App/ZeehoInput.swift" "$project_root/App/CarPlayControls.swift" \
     "$project_root/App/NinebotProtocol.swift" "$project_root/App/NinebotH264Encoder.swift" \
     "$project_root/App/TailingH264Decoder.swift" "$project_root/Tools/ZeehoBMSOutputSmoke.swift" \

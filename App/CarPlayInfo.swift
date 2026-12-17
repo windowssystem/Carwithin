@@ -72,6 +72,17 @@ enum CarPlayInfo {
             "keepAliveLowPower": false, "keepAliveSendStatsAsBody": false, "modes": modes,
             "extendedFeatures": ["vocoderInfo", "enhancedRequestCarUI"],
             "displays": [display], "hidDevices": hidDevices]
+        if config.externalMapEnabled {
+            // A second display, never a second touch target. Keep the negotiated browser
+            // canvas size so an encoder switch doesn't change the viewer's aspect ratio.
+            var map = display
+            map["uuid"] = CarPlayMediaSession.mapUUID
+            map["type"] = 111
+            map["primaryInputDevice"] = 0
+            map["features"] = 0
+            map["initialURL"] = "maps:/car/instrumentcluster/map"
+            info["displays"] = [display, map]
+        }
         if config.videoCodec == .h265 { info["hevcInfo"] = [String: Any]() }
         if let icon = config.oemIconPNG, let size = vehicleButtonSize(in: config) {
             // The car button on the CarPlay home screen; tapping it sends requestUI.

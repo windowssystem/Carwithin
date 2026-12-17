@@ -90,7 +90,59 @@ private final class PictureProbe {
 }
 
 @main struct Kove450RRSourceSmoke {
+    static func testBrowserMap() throws {
+        let queue = DispatchQueue(label: "test.browser.dual")
+        let secret = SymmetricKey(size: .bits256)
+        let media = CarPlayMediaSession(queue: queue, secret: secret, peerAddress: "127.0.0.1",
+            audioEnabled: false, hevc: false, verifiedStreams: .init())
+        defer { queue.sync { media.stop() } }
+        func setup(_ request: [String: Any]) throws -> [String: Any] {
+            try queue.sync { try dictionary(media.setup(plist(request))) }
+        }
+        let picture = DispatchSemaphore(value: 0)
+        var output: [Int] = [], mainFrames = 0, resumeRequests = 0
+        media.onResumeBrowserMain = { resumeRequests += 1 }
+        media.browserScreens = BrowserScreenRouter { data, codec, map, changed in
+            guard changed, let phase = try? PictureProbe().receive(data, codec: codec) else { return }
+            output.append(map ? 100 + phase : phase)
+            picture.signal()
+        }
+        media.onVideo = { [weak media] unit, codec in
+            mainFrames += 1
+            media?.browserScreens?.receive(unit, codec: codec, map: false)
+        }
+        let initial = try setup(["timingPort": 0])
+        try expect((initial["enabledFeatures"] as? [String])?.contains("altScreen") == true, "altScreen missing")
+        func port(_ type: Int, _ id: Int) throws -> UInt16 {
+            let reply = try setup(["streams": [["type": type, "streamConnectionID": id]]])
+            guard let info = (reply["streams"] as? [[String: Any]])?.first, info["type"] as? Int == type,
+                  let port = info["dataPort"] as? NSNumber else { throw Failure(message: "bad display reply") }
+            return port.uint16Value
+        }
+        let alt = try port(111, 9)
+        try expect(try port(111, 9) == alt, "duplicate SETUP replaced listener")
+        do { _ = try port(110, 9); throw Failure(message: "duplicate screen ID") }
+        catch CarPlayMediaSession.VerifiedMediaStreams.Refusal.reusedID {}
+        let map = try connect(alt), main = try connect(port(110, 10))
+        defer { main.close(); map.close() }
+        let a = try ScreenPictures(phase: 0), b = try ScreenPictures(phase: 2)
+        try map.write(b.config)
+        try main.write(a.config + sealed(a.first, secret: secret, id: 10, counter: 0))
+        try expect(picture.wait(timeout: .now() + 3) == .success && queue.sync { output == [0] }, "no primary fallback")
+        try map.write(sealed(b.first, secret: secret, id: 9, counter: 0))
+        try expect(picture.wait(timeout: .now() + 3) == .success && queue.sync { output == [0,102] }, "no map")
+        try main.write(sealed(a.second, secret: secret, id: 10, counter: 1))
+        for _ in 0..<100 where queue.sync(execute: { mainFrames < 3 }) { usleep(10000) }
+        try expect(queue.sync { mainFrames >= 3 && media.browserScreens?.showingMap == true }, "main stream lost")
+        _ = try queue.sync { try media.teardown(plist(["streams": [["type": 111]]])) }
+        try expect(queue.sync { resumeRequests == 1 }, "missing fallback keyframe request")
+        try main.write(sealed(a.first, secret: secret, id: 10, counter: 2))
+        try expect(picture.wait(timeout: .now() + 3) == .success && queue.sync { output == [0,102,0] }, "no main after map ended")
+        print("PASS: independent 111-first and 110 streams, decoded main/map/main, isolated teardown")
+    }
+
     static func main() throws {
+        try testBrowserMap()
         let queue = DispatchQueue(label: "test.carplay.video")
         let secret = SymmetricKey(size: .bits256)
         let history = CarPlayMediaSession.VerifiedMediaStreams(), lease = KoveVideoSourceLease()
@@ -115,6 +167,7 @@ private final class PictureProbe {
         }
         func initial() throws -> UInt16 {
             let reply = try queue.sync { try dictionary(session.setup(plist(["timingPort": 0]))) }
+            try expect((reply["enabledFeatures"] as? [String])?.contains("altScreen") == false, "unexpected altScreen")
             guard let port = (reply["eventPort"] as? NSNumber)?.uint16Value else { throw Failure(message: "missing event port") }
             return port
         }

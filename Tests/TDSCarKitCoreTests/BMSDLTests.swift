@@ -47,7 +47,7 @@ final class BMSDLTests: XCTestCase {
     }
     func testCategoriesPartitionFamiliesWithStableOrderAndPreserveSavedIDs() throws {
         XCTAssertEqual(BMSFamily.Category.allCases, [.protectionBoard, .meter])
-        XCTAssertEqual(BMSFamily.Category.protectionBoard.families, [.ant, .jikong, .yanyang, .jbd, .xiaoha])
+        XCTAssertEqual(BMSFamily.Category.protectionBoard.families, [.ant, .jikong, .yanyang, .jbd, .daly, .tianpower, .xiaoha])
         XCTAssertEqual(BMSFamily.Category.meter.families, [.lanbao, .luxing, .dl])
         let grouped = BMSFamily.Category.allCases.flatMap { $0.families }
         XCTAssertEqual(grouped.count, Set(grouped).count)

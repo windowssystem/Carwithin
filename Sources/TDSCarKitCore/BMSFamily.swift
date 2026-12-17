@@ -2,13 +2,14 @@ import Foundation
 
 /// Selected support levels follow maibms 6bbb5d6 (2026-11-20); identification is not protocol validation.
 public enum BMSFamily: String, CaseIterable, Codable {
-    case ant, yanyang, jikong, lanbao, jbd, luxing, dl, xiaoha
+    case ant, yanyang, jikong, lanbao, jbd, luxing, dl, xiaoha, daly, tianpower
+    public var requiresTrial: Bool { self == .daly || self == .tianpower }
     public enum Category: String, CaseIterable {
         case protectionBoard, meter
         public var title: String { self == .protectionBoard ? CWL("保护板") : CWL("电量计") }
         public var families: [BMSFamily] {
             switch self {
-            case .protectionBoard: [.ant, .jikong, .yanyang, .jbd, .xiaoha]
+            case .protectionBoard: [.ant, .jikong, .yanyang, .jbd, .daly, .tianpower, .xiaoha]
             case .meter: [.lanbao, .luxing, .dl]
             }
         }
@@ -28,6 +29,8 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .luxing: return CWL("陆行电量计")
         case .dl: return CWL("电岭电量计")
         case .jbd: return CWL("嘉佰达保护板")
+        case .daly: return CWL("达锂 / 百衡保护板（实验）")
+        case .tianpower: return CWL("天邦达保护板（实验）")
         case .xiaoha: return CWL("小哈锂电（广播电量）")
         }
     }
@@ -40,6 +43,8 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .luxing: CWL("陆行")
         case .dl: CWL("电岭")
         case .jbd: CWL("嘉佰达")
+        case .daly: CWL("达锂")
+        case .tianpower: CWL("天邦达")
         case .xiaoha: CWL("小哈")
         }
     }
@@ -52,6 +57,8 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .luxing: "EM2APP / EM02 · FC03"
         case .dl: "DL-BMS · 本地握手 / FC17"
         case .jbd: "JBD 经典 BLE / DD"
+        case .daly: "Daly / 100Balance · D2 / 81 / A5"
+        case .tianpower: "TianPower · FF00 / 83 / 84"
         case .xiaoha: "HBB 名称广播电量"
         }
     }
@@ -64,6 +71,8 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .lanbao: return CWL("FA50 双表及中继信息；没有逐串网格、MOS 或 SOH。匹配码可在本机配置。")
         case .luxing: return CWL("EM2APP / EM02 只读：自测总压、电流、功率、SOC、最多 30 串、有效温度和中继信息。剩余容量按 SOC × 额定容量计算；不提供保护控制或 SOH。待真机验证。")
         case .dl: return CWL("电岭电量计（DL-BMS）只读：本地加密握手、总压、电流、功率、电量、容量、最多 32 串、温度及压差；循环信息随设备布局提供。具体电岭型号待真机验证，不提供参数或保护控制。")
+        case .daly: return CWL("只读实验档。依次尝试达锂 D2、81 和经典 A5，读取总压、电流和电量。单体与温度依协议提供。请与原厂 App 核对后再保存。")
+        case .tianpower: return CWL("只读实验档。读取天邦达电量、电压、电流、温度和容量。与嘉佰达共用蓝牙服务，请按实际板型选择并核对读数。")
         case .xiaoha: return CWL("仅 HBB…SOCxxx 广播电量；没有已确认的 GATT 直连协议。仅显示电量，不提供总压、电流、容量、温度或单体。后台广播更新受 iOS 限制，超时清空旧值。")
         case .jbd: return CWL("经典 DD 只读；需要登录的模块可填写自己的密码与真实 MAC，不修改设备密码。")
         }
@@ -89,6 +98,8 @@ public enum BMSFamily: String, CaseIterable, Codable {
         case .yanyang: return [.init("FFE0", "FFE2", "FFE1"), .init("FFE0", "FFE1", "FFE1"),
             .init("FEE9", "D44BC439-ABFD-45A2-B575-925416129600", "FEE1"),
             .init("FEE9", "8EC90001-F315-4F60-9FB8-838830DAEA50", "8EC90002-F315-4F60-9FB8-838830DAEA50")]
+        case .daly: return [.init("FFF0", "FFF2", "FFF1"), .init("FFE0", "FFE1", "FFE1")]
+        case .tianpower: return [.init("FF00", "FF02", "FF01")]
         case .xiaoha: return []
         case .dl: return [.init("FFE0", "FFE1", "FFE2")]
         case .lanbao, .luxing: return [.init("FFE0", "FFE2", "FFE1")]
@@ -134,6 +145,9 @@ public enum BMSFamily: String, CaseIterable, Codable {
         if n.range(of: "^AP2[0-9]S", options: .regularExpression) != nil { return .jbd }
         let services = services.map { $0.uppercased().replacingOccurrences(of: "0000-1000-8000-00805F9B34FB", with: "") }
         func has(_ s: String) -> Bool { services.contains { $0 == s || $0 == "0000" + s + "-" } }
+        // Discovery hints only. Generic FF00/FFE0 and DL-BMS are not unique to these boards.
+        if n.hasPrefix("TP_") || n.hasPrefix("TIANPWR") || n.hasPrefix("TIANPOWER") { return .tianpower }
+        if n.hasPrefix("DALY") || n.hasPrefix("100BALANCE") || (has("FFF0") && n.hasPrefix("DL-") && !n.hasPrefix("DL-BMS")) { return .daly }
         if has("FF00") { return .jbd }
         if has("FEE9") { return .yanyang }
         if has("FFE0"), (manufacturerID == 0x0b65 || manufacturerID == 0x4b4a) { return .jikong }

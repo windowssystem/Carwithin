@@ -4,6 +4,13 @@
 
 For release packages, checksums, and full release assets, see [GitHub Releases](https://github.com/xmz28/CarWithin/releases).
 
+## 1.2.0 Updates
+
+- To show the navigation map on the external screen, stop projection and turn on Map only on secondary display below Display in CarPlay settings. The phone keeps the full touch interface. The main screen appears while waiting for the map or after the secondary stream disconnects.
+- BMS adds a vertical layout and a Ninebot bottom-right shortcut. The map can show battery data in the browser and on dashboards that already support the overlay.
+- Improved video recovery and streaming on 4.3, 5 and 7 inch Ninebot displays and memory use on ZEEHO AE6 Pro. Honda NS125LA users can restore the projection page manually.
+- Added experimental read-only Daly / 100Balance and TianPower profiles, improved LuXing reconnection and adjusted local CarPlay clock sync on iOS 16.
+
 ## 1.1.3 Updates
 
 - Added seven experimental dashboard presets for the CFMOTO 450MT, 450NK, 675NK and 800NK Advanced, Wuyang Honda NWF150 smart armrest edition, GK STORR500 and 2026 Voge DS625X.

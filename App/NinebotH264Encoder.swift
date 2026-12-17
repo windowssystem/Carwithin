@@ -196,6 +196,12 @@ final class H264Encoder {
         guard status == noErr else { throw H264EncoderError.encode(status) }
     }
 
+    // The caller recreates the encoder if either live update is rejected.
+    func updateVideoRate(_ bitrate: Int) throws {
+        try set(kVTCompressionPropertyKey_AverageBitRate, value: bitrate as CFNumber)
+        try set(kVTCompressionPropertyKey_DataRateLimits, value: [bitrate * 3 / 16, 1] as CFArray)
+    }
+
     func complete() {
         guard let session else { return }
         VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)

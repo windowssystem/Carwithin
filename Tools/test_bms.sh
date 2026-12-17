@@ -11,10 +11,10 @@ trap 'rm -rf "$bms_test_dir"' EXIT
 mkdir -p "$bms_test_dir/Sources/TDSCarKitCore" "$bms_test_dir/Tests/TDSCarKitCoreTests"
 cp "$project_root/Sources/TDSCarKitCore/Localization.swift" "$bms_test_dir/Sources/TDSCarKitCore/"
 cp -R "$project_root/Sources/CTDSCarKitCrypto" "$bms_test_dir/Sources/"
-for name in BMSFamily BMSFieldCapabilities BMSExperience BMSReadOnlyProtocol BMSJBDJK BMSYanYang BMSLanbao BMSLuXing BMSDL BMSXiaohaAdvertisement; do
+for name in BMSFamily BMSFieldCapabilities BMSExperience BMSReadOnlyProtocol BMSJBDJK BMSYanYang BMSLanbao BMSLuXing BMSTrialBoards BMSDL BMSXiaohaAdvertisement; do
     cp "$project_root/Sources/TDSCarKitCore/$name.swift" "$bms_test_dir/Sources/TDSCarKitCore/"
 done
-for name in MultibrandBMSTests BMSScanResultsTests BMSLuXingTests BMSRecordingCoverageTests BMSDLTests BMSCapacityTests BMSXiaohaTests; do
+for name in MultibrandBMSTests BMSScanResultsTests BMSLuXingTests BMSTrialBoardsTests BMSRecordingCoverageTests BMSDLTests BMSCapacityTests BMSXiaohaTests; do
     cp "$project_root/Tests/TDSCarKitCoreTests/$name.swift" "$bms_test_dir/Tests/TDSCarKitCoreTests/"
 done
 cp "$project_root/Sources/TDSCarKitCore/ANTBMSProtocol.swift" "$bms_test_dir/Sources/TDSCarKitCore/"

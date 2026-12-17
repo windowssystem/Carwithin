@@ -224,3 +224,53 @@ final class BMSLuXingTests: XCTestCase {
         XCTAssertTrue(ANTBMSCardConfiguration().lines(for: r).first?.hasPrefix("陆行") == true)
     }
 }
+
+final class BMSReconnectPolicyTests: XCTestCase {
+    private let meter = UUID()
+
+    func testKnownMeterConnectsDirectlyUntilDisconnected() {
+        var policy = BMSReconnectPolicy()
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: nil), .connect)
+        policy.disconnected(id: meter, family: .luxing)
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: nil), .rescan)
+        XCTAssertFalse(policy.finishScan(id: UUID(), family: .luxing))
+        XCTAssertFalse(policy.finishScan(id: meter, family: .ant))
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: nil), .rescan)
+        XCTAssertTrue(policy.finishScan(id: meter, family: .luxing))
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: nil), .connect)
+    }
+
+    func testMissingCancellationCallbackCannotBlockMeterForever() {
+        var policy = BMSReconnectPolicy()
+        policy.disconnected(id: meter, family: .luxing)
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: 2), .waitForDisconnect)
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: 3), .rescan)
+        // No advertisement during the scan. Consume the timeout once and try the saved UUID.
+        XCTAssertTrue(policy.finishScan(id: meter, family: .luxing))
+        XCTAssertFalse(policy.finishScan(id: meter, family: .luxing))
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: nil), .connect)
+        policy.disconnected(id: meter, family: .luxing)
+        XCTAssertEqual(policy.action(id: meter, family: .luxing, disconnectAge: nil), .rescan)
+    }
+
+    func testSwitchingDeviceOrFamilyDropsOldScan() {
+        var policy = BMSReconnectPolicy()
+        policy.disconnected(id: meter, family: .luxing)
+        XCTAssertEqual(policy.action(id: UUID(), family: .luxing, disconnectAge: nil), .connect)
+        XCTAssertFalse(policy.finishScan(id: meter, family: .luxing))
+        policy.disconnected(id: meter, family: .luxing)
+        XCTAssertEqual(policy.action(id: meter, family: .lanbao, disconnectAge: nil), .connect)
+        XCTAssertFalse(policy.finishScan(id: meter, family: .luxing))
+    }
+
+    func testOtherGATTDevicesKeepTheirCancellationPolicy() {
+        for family in BMSFamily.allCases where family.supportsGATT && family != .luxing {
+            var policy = BMSReconnectPolicy()
+            policy.disconnected(id: meter, family: family)
+            XCTAssertEqual(policy.action(id: meter, family: family, disconnectAge: 1), .waitForDisconnect)
+            XCTAssertEqual(policy.action(id: meter, family: family, disconnectAge: 4),
+                           family == .ant ? .connect : .waitForDisconnect)
+            XCTAssertEqual(policy.action(id: meter, family: family, disconnectAge: nil), .connect)
+        }
+    }
+}

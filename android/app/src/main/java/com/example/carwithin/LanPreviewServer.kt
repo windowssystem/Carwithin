@@ -112,6 +112,7 @@ internal class LanPreviewServer(
                     requestKeyframe()
                     while (!server.isClosed && !viewer.closed) {
                         val packet = viewer.packets.poll(6, TimeUnit.SECONDS) ?: break
+                        if (viewer.closed || packet.isEmpty()) break
                         output.write(packet)
                         output.flush()
                     }
@@ -261,7 +262,20 @@ internal class LanPreviewServer(
                 URL.revokeObjectURL(url);video.hidden=true;
               }
             }
-            playAvc().catch(()=>{jpeg.src='video';jpeg.hidden=false;});
+            // A new SPS/size ends the previous fragmented MP4 stream. Reopen it before falling back.
+            async function followCanvas(){
+              let failures=0;
+              while(failures<3){
+                const began=performance.now();
+                try{await playAvc();}catch(error){
+                  if(error.message!=='AVC ended'&&error.message!=='Missing codec'&&!(error instanceof TypeError))break;
+                  failures=performance.now()-began>5000?1:failures+1;
+                  await new Promise(resolve=>setTimeout(resolve,250*failures));
+                }
+              }
+              jpeg.src='video';jpeg.hidden=false;
+            }
+            followCanvas();
             const sound=document.querySelector('#sound'), AudioCtor=window.AudioContext||window.webkitAudioContext;
             sound.hidden=!__SOUND__||!AudioCtor;
             let audioSession=null;
@@ -323,13 +337,15 @@ internal class LanPreviewServer(
             }
             refreshBattery();
             let id=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);
-            try {id=localStorage.getItem('carwithin-screen')||id;localStorage.setItem('carwithin-screen',id);} catch(e){}
+            try {id=sessionStorage.getItem('carwithin-screen')||id;sessionStorage.setItem('carwithin-screen',id);} catch(e){}
             const fullscreen=document.querySelector('#fullscreen');
             fullscreen.hidden=!document.documentElement.requestFullscreen;
             fullscreen.onclick=()=>{const change=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();if(change)change.catch(()=>{});};
             document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement?'退出全屏':'全屏';});
-            let resizeTimer; function report(){fetch('screen?'+[id,innerWidth,innerHeight].join(','),{method:'POST'}).catch(()=>{});}
-            addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(report,300);}); report();
+            let resizeTimer; function report(){if(document.hidden)return;fetch('screen?'+[id,innerWidth,innerHeight].join(','),{method:'POST'}).catch(()=>{});}
+            addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(report,300);});
+            addEventListener('pageshow',report);document.addEventListener('visibilitychange',report);
+            setInterval(report,5000);report();
             function point(e){
               const r=screenView.getBoundingClientRect();
               const [width,height]=pictureSize();

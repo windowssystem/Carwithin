@@ -229,7 +229,7 @@ final class MultibrandBMSTests: XCTestCase {
         XCTAssertTrue(p.append(bad,now:1.1).isEmpty)
     }
     func testSupportedScopeAndExplicitFamilyOverrideStayStable() {
-        XCTAssertEqual(Set(BMSFamily.allCases.map(\.rawValue)), ["ant", "yanyang", "jikong", "lanbao", "jbd", "luxing", "dl", "xiaoha"])
+        XCTAssertEqual(Set(BMSFamily.allCases.map(\.rawValue)), ["ant", "yanyang", "jikong", "lanbao", "jbd", "luxing", "dl", "xiaoha", "daly", "tianpower"])
         XCTAssertEqual(BMSSelectionPolicy.family(saved: "jbd", inferred: .ant), .jbd)
         XCTAssertNil(BMSSelectionPolicy.family(saved: "removed", inferred: .ant))
         XCTAssertEqual(BMSSelectionPolicy.family(saved: nil, inferred: .luxing), .luxing)

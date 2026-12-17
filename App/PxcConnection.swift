@@ -113,6 +113,7 @@ final class PxcConnection: @unchecked Sendable {
     }
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
+    private var lastManualSwitch = -Double.infinity
     private var lastFrameRequestAt: TimeInterval?
     private var heartbeatAcknowledged: Set<ObjectIdentifier> = []
 
@@ -735,6 +736,21 @@ final class PxcConnection: @unchecked Sendable {
             "currentTimeZone": zone.identifier,
             "dateTime": formatter.string(from: now)
         ])
+    }
+
+    // Pull requests may continue on the speedometer page. Only a user action
+    // should bring the mirror back after the initial handshake.
+    func requestMirrorPage() throws -> Bool {
+        let target = condition.withLock { () -> TailingSocket? in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard variant == .ns125la, !closed, framesSent > 0,
+                  let p2cChannel, now - lastManualSwitch >= 3 else { return nil }
+            lastManualSwitch = now
+            return p2cChannel
+        }
+        guard let target else { return false }
+        try sendSwitchFront(target)
+        return true
     }
 
     /// 本田：回完采集配置后，在 10922 P2C 通道推 0x000201D0，车机才切到镜像页开始拉帧。

@@ -67,6 +67,15 @@ private final class Locked<Value>: @unchecked Sendable {
 struct ZeehoBMSOutputSmoke {
     static let context = CIContext(options: [.useSoftwareRenderer: true])
     static func main() throws {
+        var pressure = AE6CachePressure()
+        for (time, mib) in [(10, 1300), (20, 900), (30, 1300), (40, nil), (50, 1320), (100, 1220)] {
+            precondition(!pressure.shouldTrim(footprintMiB: mib, now: Double(time)))
+        }
+        precondition(pressure.shouldTrim(footprintMiB: 1300, now: 110))
+        precondition(!pressure.shouldTrim(footprintMiB: 1300, now: 120))
+        precondition(!pressure.shouldTrim(footprintMiB: 1300, now: 200))
+        precondition(pressure.shouldTrim(footprintMiB: 1300, now: 210))
+        print("PASS: AE6 Pro cache pressure sampling, suspended timer and cooldown")
         try session(profile: .zeehoSEPlus, size: .init(width: 800, height: 480), preloaded: false)
         print("PASS: actual ZEEHO SE+ output switches relay to BMS transcode, updates/moves/clears static cards")
         try session(profile: .zeehoSEPlus, size: .init(width: 1600, height: 770), preloaded: true)

@@ -6,6 +6,32 @@ public enum BMSConnectionPhase: Equatable {
     case receiving, reconnecting, needsAccess, needsFamily, bluetoothUnavailable
 }
 
+/// After a LuXing disconnect, prefer one fresh advertisement to reusing a stale peripheral.
+/// The caller still owns scan timeouts, BLE callbacks and retry backoff.
+struct BMSReconnectPolicy {
+    enum Action { case waitForDisconnect, rescan, connect }
+    private var pendingScan: UUID?
+
+    mutating func disconnected(id: UUID, family: BMSFamily) {
+        pendingScan = family == .luxing ? id : nil
+    }
+
+    mutating func action(id: UUID, family: BMSFamily, disconnectAge: TimeInterval?) -> Action {
+        if id != pendingScan || family != .luxing { pendingScan = nil }
+        if let age = disconnectAge, age < 3 || (family != .ant && family != .luxing) {
+            return .waitForDisconnect
+        }
+        return pendingScan == id ? .rescan : .connect
+    }
+
+    // Only a matching advertisement or the end of that scan can release the gate.
+    mutating func finishScan(id: UUID, family: BMSFamily) -> Bool {
+        guard family == .luxing, pendingScan == id else { return false }
+        pendingScan = nil
+        return true
+    }
+}
+
 public struct BMSConnectionPresentation: Equatable {
     public enum Tone: Equatable { case neutral, working, good, attention }
     public enum Action: Equatable { case enable, scan, retry, access, family, settings, none }

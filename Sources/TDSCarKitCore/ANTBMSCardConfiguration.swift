@@ -75,8 +75,8 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
         public var title: String { self == .automatic ? "自动推荐" : "自定义" }
     }
     public enum Style: Int, CaseIterable, Sendable {
-        case classic, prominent
-        public var title: String { self == .classic ? "经典两行" : "大字卡片" }
+        case classic, prominent, vertical
+        public var title: String { ["经典两行", "大字卡片", CWL("竖版卡片")][rawValue] }
     }
     public enum LossDisplay: Int, CaseIterable, Sendable {
         case compact, hidden, legacy
@@ -119,13 +119,22 @@ public struct ANTBMSCardConfiguration: Equatable, Sendable {
     public func overlayFrame(in bounds: CGRect, imageSize: CGSize) -> CGRect {
         guard bounds.width > 0, bounds.height > 0, imageSize.width > 0, imageSize.height > 0 else { return .zero }
         let margin = min(max(6, bounds.width * 0.007), min(bounds.width, bounds.height) / 4)
-        let scale = min(bounds.width * CGFloat(size.widthFraction) / imageSize.width,
+        // Fit below the fixed speed panel on landscape displays, including wide canvases.
+        let targetWidth = style == .vertical
+            ? min(bounds.width * [0.14, 0.17, 0.21][size.rawValue], bounds.height * 0.32)
+            : bounds.width * CGFloat(size.widthFraction)
+        let scale = min(targetWidth / imageSize.width,
                         (bounds.height - 2 * margin) / imageSize.height,
                         (bounds.width - 2 * margin) / imageSize.width)
         let width = imageSize.width * scale, height = imageSize.height * scale
         return CGRect(x: bounds.minX + margin + (bounds.width - 2 * margin - width) * CGFloat(anchor.x),
                       y: bounds.minY + margin + (bounds.height - 2 * margin - height) * CGFloat(anchor.y),
                       width: width, height: height)
+    }
+    public mutating func useNinebotCorner() {
+        style = .vertical
+        size = .medium
+        snap(to: .bottomRight)
     }
     public mutating func snap(to position: Position) { self.position = position; customAnchor = nil }
     public mutating func apply(_ scene: Scene) {

@@ -92,7 +92,12 @@ internal class BrowserAvcFeed {
             val rawSps = sps.copyOfRange(Avc.startLength(sps, 0), sps.size)
             val rawPps = pps.copyOfRange(Avc.startLength(pps, 0), pps.size)
             if (rawSps.size !in 4..65535 || rawPps.size !in 1..65535) return
-            viewers.filter { it.started }.forEach { it.closed = true }
+            viewers.filter { it.started }.forEach {
+                // Wake a writer already waiting for the next fragment, without sending old samples.
+                it.closed = true
+                it.packets.clear()
+                it.packets.offer(ByteArray(0))
+            }
             parameters = sps to pps
             dimensions = width to height
             val codec = rawSps.sliceArray(1..3).joinToString("") { "%02x".format(it.toInt() and 255) }

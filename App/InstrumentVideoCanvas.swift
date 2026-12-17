@@ -18,6 +18,7 @@ final class InstrumentVideoCanvas {
     private var scaledOverlaySourceID: ObjectIdentifier?
     private var scaledOverlaySize = (0, 0)
     private var cachedJPEG: Data?
+    private var cachedQuality: Double?
     private var cachedBounds: CGRect?
     private var adaptiveQualityIndex = 0
     private var lowByteStreak = 0
@@ -65,13 +66,14 @@ final class InstrumentVideoCanvas {
         return created
     }
 
-    func jpeg(_ image: CVPixelBuffer, in bounds: CGRect, refresh: Bool) -> Data? {
-        if refresh || cachedJPEG == nil || cachedBounds != bounds {
+    func jpeg(_ image: CVPixelBuffer, in bounds: CGRect, refresh: Bool, quality: Double = 0.8) -> Data? {
+        if refresh || cachedJPEG == nil || cachedBounds != bounds || cachedQuality != quality {
+            cachedQuality = quality
             let context = ensureCompositor()
             cachedJPEG = autoreleasepool {
                 context.jpegRepresentation(of: fittedCanvas(image, in: bounds),
                     colorSpace: colorSpace,
-                    options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.8])
+                    options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: quality])
             }
             cachedBounds = bounds
         }
@@ -105,6 +107,7 @@ final class InstrumentVideoCanvas {
         }
         if let result {
             cachedJPEG = result.data
+            cachedQuality = nil
             cachedBounds = bounds
             adaptiveQualityIndex = result.qualityIndex
             if result.qualityIndex > 0, result.data.count <= (byteLimit * 72) / 100 {

@@ -6,11 +6,11 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 ## 下载与安装
 
-当前公开版本为 **1.1.5（构建 11）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.5/CarWithin-Android-1.1.5.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.1.5)
+当前公开版本为 **1.2.0（构建 12）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0)
 
 已安装公开版的用户可从「设置 → 关于 → 检查更新」升级，也可以下载本页 APK 覆盖安装。应用支持检查独立 Android Release 和含 Android 清单的双端 Release。点「下载 APK」会打开浏览器，再由 Android 确认安装。
 
-本版新增无极 SR250GT 二代 Pro 七寸及张雪 500RR 25／26 款实验档，支持在原连接上重试。可从「设置 → 反馈与建议」填写问卷，请在补充说明中注明 Android 版本、手机型号、车联组件和仪表固件。
+本版优化仪表与浏览器的画面比例。可从「设置 → 反馈与建议」填写问卷，请在补充说明中注明 Android 版本、手机型号、车联组件和仪表固件。
 
 ## 开始使用
 
@@ -24,6 +24,12 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 「设置 → 画面帧率」可选 20、30 或 60 FPS，用于本机 CarLife。实际帧率取决于手机和仪表。其他仪表沿用各自的投屏预设。
 
 在「输出设置 → 显示区域」可以按仪表型号调整四边留白、预览并恢复默认。
+
+### Android 1.2.0 自适应画布
+
+启动 CarLife 前先选仪表。默认按有效显示区域和旋转方向请求画布，高德完整地图和春风 800MT-X 保留原分辨率设置。
+
+使用独立百度 CarLife+ 时，调整主浏览器窗口或进入全屏后，请等待窗口尺寸稳定。明显变化会触发本机 CarLife 重连，画面和声音可能短暂停顿。其他车联组件在下次启动时使用已记录的浏览器尺寸。最终分辨率取决于宿主回包。
 
 ### Android 1.1.5 新增实验档
 
@@ -79,7 +85,7 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 ## 从源码构建
 
-复现公开 APK 时，从 `android-v1.1.5` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.1.5/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.5/CarWithin-Android-1.1.5-source.zip)
+复现公开 APK 时，从 `android-v1.2.0` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.2.0/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0-source.zip)
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
@@ -87,4 +93,4 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 Linux 或 macOS 使用 ./gradlew，参数相同。Debug APK 位于 app/build/outputs/apk/debug/。正式发行包使用发布者自己的发行签名；应用版本和构建号定义在 app/build.gradle.kts。
 
-代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.1.5/android/THIRD_PARTY_NOTICES.md)。
+代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.2.0/android/THIRD_PARTY_NOTICES.md)。

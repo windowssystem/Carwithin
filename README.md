@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文** · [官网](https://www.carwithin.top/) · [下载](#下载与安装) · [查车型](#兼容车型与仪表速查) · [快速开始](#快速开始) · [反馈问题](https://github.com/xmz28/CarWithin/issues)
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![iOS 1.1.3](https://img.shields.io/badge/iOS-v1.1.3-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.1.3) [![Android 1.1.5](https://img.shields.io/badge/Android-v1.1.5-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.1.5) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![iOS 1.2.0](https://img.shields.io/badge/iOS-v1.2.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.2.0) [![Android 1.2.0](https://img.shields.io/badge/Android-v1.2.0-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 **CarWithin 让你在手机上使用车载导航和音乐，也能把画面投到兼容的仪表。** iPhone 可直接运行 CarPlay，还能投到浏览器和无线 CarLife 车机。Android 可接收本机 CarLife 画面，支持触控回传和 Wi-Fi Direct 仪表投屏。
 
@@ -10,8 +10,8 @@
 
 | 平台 | 安装包 | 版本说明 | 源码 |
 | --- | --- | --- | --- |
-| iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.1.3/CarWithin-1.1.3-unsigned.ipa) | [1.1.3 (27)](https://github.com/xmz28/CarWithin/releases/tag/v1.1.3) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.1.3/CarWithin-1.1.3-source.tar.gz) |
-| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.5/CarWithin-Android-1.1.5.apk) | [1.1.5 (11)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.1.5) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.1.5/CarWithin-Android-1.1.5-source.zip) |
+| iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-unsigned.ipa) | [1.2.0 (28)](https://github.com/xmz28/CarWithin/releases/tag/v1.2.0) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-source.tar.gz) |
+| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0.apk) | [1.2.0 (12)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0-source.zip) |
 
 **iOS** 需自行签名，覆盖安装请沿用原 Bundle ID 和兼容签名。**Android** 需兼容的车联组件，如小米 CarWith 或百度 CarLife+。
 
@@ -22,23 +22,23 @@
 
 ### iPhone / iPad
 
-- 在发布页 Assets 下载 `CarWithin-1.1.3-unsigned.ipa`，用你的侧载工具签名并安装。**覆盖更新时请沿用原来的 Bundle ID 和兼容的签名配置**，以保留 Wi-Fi 预设与车辆记录。
+- 在发布页 Assets 下载 `CarWithin-1.2.0-unsigned.ipa`，用你的侧载工具签名并安装。**覆盖更新时请沿用原来的 Bundle ID 和兼容的签名配置**，以保留 Wi-Fi 预设与车辆记录。
 - 最低要求 iOS/iPadOS 16.0（arm64）；iOS 16.x 上的本机 CarPlay、声音和后台行为尚未全面实测。CarWithin 使用 iOS 私有接口，系统升级后可能需要重新验证兼容性。
 
 ### Android
 
 - 最低支持 Android 8.0；同机 CarLife 需要手机具备兼容的车联组件。已安装公开版可在「设置 → 关于 → 检查更新」升级。
 
-**Android 1.1.5** 新增无极 SR250GT 二代 Pro 七寸及张雪 500RR 25／26 款实验档，支持在原连接上重试。
+**Android 1.2.0** 按仪表有效显示区域适配画布，独立百度 CarLife+ 支持跟随主浏览器窗口调整分辨率。
 
 [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/latest)
 
-**iOS 1.1.3**
+**iOS 1.2.0**
 
-- 新增 7 个仪表实验档，覆盖春风 450MT、450NK、675NK、800NK Advanced，五羊本田 NWF150 智能扶手版、高金 STORR500 铁甲蛹和无极 DS625X（2026 款）。
-- 改善九号首帧等待和解码中断后的画面恢复，优化极核仪表发现和内存管理，减少浏览器投屏时的视频复制。
-- 调整钱江赛 600RS、升仕 368G、春风 500SR 和豪爵 UFR150 VVL 的保活或拉帧应答。修正贝纳利 552X（2025 款）画幅。
-- iOS 16 本机 CarPlay 启动超时会提示卡在哪一步。视频通道连通后若只收到配置，会继续请求关键帧。
+- 新增副屏纯地图。停止投屏后，在「设置 → CarPlay → 画面」下方打开开关。手机保留完整 CarPlay，外接屏优先显示导航地图。等待地图或副屏断开时显示主屏，触控请在手机上操作。
+- BMS 悬浮窗新增竖版和「九号右下角」快捷布局。浏览器纯地图和原本支持电池卡片的仪表也能显示电池数据。
+- 改善九号 4.3 寸、5 寸和 7 寸的画面恢复与传输稳定性，优化极核 AE6 Pro 内存管理。本田 NS125LA 出画后可手动恢复仪表投屏页。
+- 新增达锂、天邦达只读实验档，改善陆行电量计断线重连。调整 iOS 16 本机 CarPlay 对时。
 - 以往版本见[版本更新记录](CHANGELOG.md)。
 
 </details>

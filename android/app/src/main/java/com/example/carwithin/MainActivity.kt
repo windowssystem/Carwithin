@@ -1306,7 +1306,7 @@ class MainActivity : ComponentActivity() {
             Group("输出设置") { ModelSelector(service, state) }
             if (state.model == InstrumentModel.BROWSER) {
                 Group("接收设备") {
-                    Text("启动 CarLife 后，首页会显示浏览器地址。", Modifier.padding(16.dp))
+                    Text("启动后在首页查看地址。百度 CarLife+ 会跟随主接收页尺寸，调整时可能短暂停顿。其他组件下次启动时应用新尺寸。", Modifier.padding(16.dp))
                     state.browserScreens.forEach { size ->
                         Rule()
                         Setting(Icons.Outlined.CheckCircle, Blue, "接收页尺寸", size)

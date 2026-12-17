@@ -21,7 +21,7 @@ import Foundation
 enum BrowserReceiverPage {
     /// Sent with hello/format. An open page from an older app build reloads itself,
     /// because its in-page reconnect would otherwise keep running the old script.
-    static var version: String { "1.0.3-" + (CarWithinLanguage.isEnglish ? "en" : "zh") }
+    static var version: String { "1.0.4-" + (CarWithinLanguage.isEnglish ? "en" : "zh") }
     static var html: Data {
         if CarWithinLanguage.isEnglish,
            let url = Bundle.main.url(forResource: "Receiver.en", withExtension: "html"),
@@ -322,7 +322,9 @@ function connect(){
  ws.onclose=()=>restart('连接已断开',false);ws.onerror=()=>restart('连接已断开',false);
 }
 function onText(m){
+ if(m.type==='mapCard'){updateMapCard(m);return}
  if(m.type==='hello'){
+  updateMapCard({});
   if(m.page!==PAGE_VERSION){location.reload();return}
   if(PERF[m.perf]){perfMode=m.perf;P=PERF[m.perf]}
   showTouches=!!m.showTouches;audioOffered=!!m.audio;ensureAudioPlayback();
@@ -411,7 +413,7 @@ function startDecoder(){
  decoder.configure(wcConfig);wcWaiting=true;submitted=[];
 }
 function draw(f){
- if(view.width!==f.displayWidth||view.height!==f.displayHeight){view.width=f.displayWidth;view.height=f.displayHeight}
+ if(view.width!==f.displayWidth||view.height!==f.displayHeight){view.width=f.displayWidth;view.height=f.displayHeight;positionCard()}
  ctx.drawImage(f,0,0);videoStamp=f.timestamp;videoStampAt=performance.now();
  if(clockOffset!==null){const l=(nowUs()+clockOffset-f.timestamp)/1000;if(l>-50&&l<5000)latencies.push(l)}
  f.close();framesDrawn++;lastDrawAt=performance.now();firstFrame();
@@ -612,6 +614,23 @@ setInterval(()=>{
 
 // ---------- input ----------
 const fingers=new Map();let nextFingerId=0;
+const mapCard=document.createElement('img');
+mapCard.style.cssText='position:fixed;pointer-events:none;display:none';
+document.querySelector('main').appendChild(mapCard);
+let cardRect;
+function positionCard(){
+ if(!cardRect)return;
+ const p=picture(),[x,y,w,h]=cardRect;
+ Object.assign(mapCard.style,{left:(p.x0+p.w*x)+'px',top:(p.y0+p.h*y)+'px',width:p.w*w+'px',height:p.h*h+'px',display:'block'});
+}
+function updateMapCard(m){
+ cardRect=m.rect;
+ if(!cardRect){mapCard.style.display='none';return}
+ mapCard.src='data:image/png;base64,'+m.png;
+ positionCard();
+}
+window.addEventListener('resize',positionCard);
+video.addEventListener('resize',positionCard);
 function picture(){
  const el=useWebCodecs?view:video,r=el.getBoundingClientRect();
  const vw=(useWebCodecs?view.width:video.videoWidth)||16,vh=(useWebCodecs?view.height:video.videoHeight)||9;
