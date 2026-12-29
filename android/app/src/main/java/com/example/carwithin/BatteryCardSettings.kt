@@ -56,8 +56,14 @@ internal fun BatteryCardSettings(config: BatteryCardConfig, live: BmsReading?, p
             Switch(config.enabled, { update(config.copy(enabled = it)) })
         }
         BatteryDivider()
-        CardOption("卡片样式", listOf("经典两行", "大字卡片"), if (config.prominent) 1 else 0) {
-            update(config.copy(prominent = it == 1))
+        CardOption("卡片样式", listOf("经典两行", "大字卡片", "竖版"), if (config.vertical) 2 else if (config.prominent) 1 else 0) {
+            update(config.copy(prominent = it == 1, vertical = it == 2))
+        }
+        BatteryDivider()
+        androidx.compose.material3.TextButton(onClick = {
+            update(config.copy(vertical = true, prominent = false, size = 1, position = 1, anchorX = null, anchorY = null))
+        }) {
+            Text("使用九号右下角布局")
         }
         BatteryDivider()
         CardOption("卡片大小", listOf("小", "中", "大"), config.size) { update(config.copy(size = it)) }
@@ -86,7 +92,7 @@ internal fun BatteryCardSettings(config: BatteryCardConfig, live: BmsReading?, p
         }
         BatteryDivider()
         CardOption("应用场景", BatteryScene.entries.map { it.title }, -1) {
-            update(config.copy(automatic = false, fields = BatteryScene.entries[it].fields, prominent = true))
+            update(config.copy(automatic = false, fields = BatteryScene.entries[it].fields, vertical = false, prominent = true))
         }
     }
 }

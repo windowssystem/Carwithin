@@ -51,10 +51,12 @@ python3 -m json.tool mybrand.model.cwprofile
 | `address` | 字符串 | 是 | 仪表标准点分十进制私有 IPv4 地址（`10.x.x.x`、`172.16–31.x.x` 或 `192.168.x.x`），末段不能为 `0` 或 `255`，且运行时不能与 iPhone 本机地址相同。 |
 | `controlPort` | 整数 | 按引擎 | `declared-jpeg-v1` 必填（`1–65535`）；内置九号引擎必须省略。 |
 | `videoPort` | 整数 | 按引擎 | `declared-jpeg-v1` 必填（`1–65535`）；内置九号引擎必须省略。 |
-| `sourceCanvas` | 对象 | 否 | `{"width": 960, "height": 480}`，仅 `declared-jpeg-v1` 可设。指定本机 CarPlay 渲染画布尺寸：宽高均为 `320–3840` 的偶数，总像素 `<= 3840×2160`。省略时默认 `800×480`。本机 CarPlay 源固定以 30 FPS H.264 生成，再由输出端按仪表帧率发送。 |
+| `sourceCanvasMode` | 字符串 | 否 | `fixed`（默认）、`automatic` 或 `remembered`，见动态尺寸协商。 |
+| `sourceCanvas` | 对象 | 否 | `{"width": 960, "height": 480}`，仅 `declared-jpeg-v1` 可设。指定本机 CarPlay 固定或回退画布尺寸：宽高均为 `320–3840` 的偶数，总像素 `<= 3840×2160`。省略时默认 `800×480`。本机 CarPlay 源固定以 30 FPS H.264 生成，再由输出端按仪表帧率发送。 |
 | `experimental` | 布尔 | 否 | `true` 自动附加「（实验）」后缀，`false` 移除该后缀；省略时保留 `name` 原文。 |
 | `updateRepository` | 字符串 | 否 | 形如 `https://github.com/owner/repo` 的公开仓库地址（无尾部路径或斜杠）。用于让本地文件导入的预设后续也能通过该仓库检查更新。 |
 | `protocolRules` | 对象 | 按引擎 | `declared-jpeg-v1` 必填；其他引擎必须省略。 |
+| `wifi` | 对象 | 否 | 仅用于声明式仪表热点，见配网扩展。 |
 
 ### 2. 分组预设包
 
@@ -68,6 +70,49 @@ python3 -m json.tool mybrand.model.cwprofile
 | `profiles` | 数组 | 是 | 包含 `1–30` 个完整的单档预设对象；各子档 `id` 互不重复且全局唯一，各自独立维护 `revision`。 |
 
 ---
+
+### 3. 仪表热点配网扩展（可选）
+
+保留单档和分组的 `schemaVersion: 1`。将 `wifi` 放在单档内，与 `engine` 同级。分组时每个子档各自声明，包根不继承。仅限 `declared-jpeg-v1`。没有该字段时，仍可在系统连接后选择当前热点。现有 iOS 解码器忽略这个可选字段，保留原有投屏流程，重新保存时可能丢弃扩展。跨端发布请保留原始文件，控制在 32 KiB 内，分组最多 24 档，端口使用 1024–65535。
+
+[可导入的模拟仪表示例](../Examples/VehiclePresets/example.wifi-panel.cwprofile)中的名称和密码仅供模拟测试。
+
+```json
+{
+  "version": 1,
+  "ssidPrefix": "DemoPanel-",
+  "qr": true,
+  "configurations": [
+    {
+      "label": "模拟仪表 A",
+      "ssid": "DemoPanel-A",
+      "password": "demo-only-01"
+    },
+    {
+      "label": "模拟仪表 B",
+      "ssid": "DemoPanel-B",
+      "bssid": "02:11:22:33:44:55",
+      "password": "demo-only-02"
+    }
+  ]
+}
+```
+
+| 字段 | 约束 |
+| --- | --- |
+| `version` | 整数 1。 |
+| `ssidPrefix` | 1–32 个 UTF-8 字节，区分大小写，用于排序和筛选配置。前缀不代表已验证设备身份。 |
+| `qr` | 可选布尔值，默认关闭。仪表能提供配网二维码时开启，可用相机、图片或文本解析。 |
+| `passwordHint` | 可选字符串，1–120 个 UTF-8 字节，不含控制字符。展示给用户看的密码说明文案（如 `"一到八"` 或 `"见仪表屏幕提示"`）。 |
+| `defaultPassword` | 可选字符串，8–63 个可打印 ASCII 字符（WPA2 口令格式）。首选预设密码（如 `"12345678"`），会排在快捷填入列表首位。 |
+| `defaultPasswords` | 可选字符串数组，最多 6 个互不重复的 8–63 位 WPA2 口令（如 `["12345678", "88888888"]`），用于在连接弹窗中提供多个预设密码一键填入切换；与 `defaultPassword` 合并去重。 |
+| `autoFillPassword` | 可选布尔值，默认 `false`。设为 `true` 时（需至少提供一个可用预设密码），打开热点连接弹窗会自动将首个预设密码填入密码框，仍由用户手动点击确认连接。 |
+| `configurations` | 可省略，最多 4 个已知 WPA2 个人版配置。每项的 `label` 唯一，最长 60 个 UTF-8 字节。`password` 为 8–63 个可打印 ASCII 字符。 |
+| `ssid`、`bssid` | 配置项内可选。完整 SSID 必须以声明前缀开头。BSSID 为冒号分隔的六段十六进制。提供两项时必须同时匹配。 |
+
+Android 扫描 AP 后，对匹配 `ssidPrefix` 的热点可弹出连接框：用户输入密码（可参考 `passwordHint` 提示）或选择显式已知配置后，在 Android 10 及以上可通过 `WifiNetworkSpecifier` 发起应用内局部旁路 Wi-Fi 连接（需在系统弹窗中允许。仅将仪表连接用于投屏 socket，部分手机仍可能切换 Wi-Fi）；也可选择保存到系统 Wi-Fi（Android 11+）或打开系统 Wi-Fi 手动连接后返回应用点「使用当前热点」。扫描只列出候选，选择连接或开启记住密码后启动 CarLife 才会申请网络。停止投屏时释放应用内申请的连接。系统保存的 Wi-Fi 由系统管理，如不再使用，可在系统 Wi-Fi 设置中关闭自动连接或忽略该网络。不要将蓝牙 MAC 当成 Wi-Fi BSSID。配置不会自动轮试，也不支持脚本或密码推导表达式。
+
+**发布前检查**　文件中的固定密码是明文，导入后也随预设保存。公开示例只能使用模拟数据。私人密码和真实设备标识不要放进公共仓库、发布附件或截图，建议采用 `qr` 或系统已保存网络。
 
 ## 支持的协议引擎
 
@@ -139,6 +184,21 @@ python3 -m json.tool mybrand.model.cwprofile
 
 ### 3. 动态尺寸协商（`displayReply`）
 
+在单个预设中（组合包则在各个 `profiles[]` 成员中），可将以下字段与 `protocolRules` 并列放置。
+
+```json
+"sourceCanvasMode": "automatic",
+"sourceCanvas": { "width": 800, "height": 480 }
+```
+
+- 省略或填 `fixed` 时，源画布沿用旧行为。仪表应答仍可改变转码输出尺寸。
+- `automatic` 在启动 CarPlay 前先读取仪表尺寸，同一条连接继续发帧。需要 `declared-jpeg-v1` 和有效的 `protocolRules.displayReply`。没有回包规则时沿用固定画布。
+- `remembered` 每次仍以新应答为准，同时按预设 ID 记录最近一次协商的源画布，供同一修订号预览和握手失败时回退。删除预设会清除记录。握手失败后本机可继续启动，仪表仍需重新连接。
+- 源画布每边至少 320 像素且为偶数。较小的仪表先将两边同时乘二，奇数向上取偶数。例如 480×272 的仪表可使用 960×544 源画布，再转码回原尺寸。H.264 直传不能缩放，无法原尺寸启动时沿用固定画布，小屏请使用转码。
+- 保留 `schemaVersion: 1`、有效的固定画布和原有协议字段。1.1.1 至 1.2.0 解析器会忽略新字段，继续按固定画布启动。旧版重新保存预设可能丢弃新字段，升级后可重新导入或更新包。通过 OTA 分发时请递增 `revision`。
+
+以下字段放在 `protocolRules` 内，偏移量须与实际仪表应答一致。
+
 ```json
 "displayReply": {
   "step": 0,
@@ -192,7 +252,7 @@ python3 -m json.tool mybrand.model.cwprofile
 1. **不支持自定义脚本或加密认证运行时**：引擎仅执行上述声明式收发与字节拼装，不支持动态挑战应答签名、私有加密握手、自定义压缩或脚本逻辑。
 2. **传输协议范围**：控制通道支持单条 TCP 连接或单端口 UDP 收发；视频通道仅支持无重传状态的单向 UDP 数据报分片（总长 `<= 1472` 字节）。不支持通过预设自定义 KCP 会话、TCP 视频流或 WebSocket。
 3. **编解码范围**：仅支持有界 JPEG、H.264 Baseline 重编码与本机 H.264 直传，不支持 H.265 仪表转码或私有图像编码。
-4. **画布与触控**：`sourceCanvas` 在启动本机 CarPlay 时生效，尚不支持根据仪表握手回包动态更改已启动的 CarPlay 源画布尺寸；声明式预设仅单向输出画面，不接收仪表触控回传，也不提供车载音频通道。
+4. **画布与触控**：`sourceCanvas` 在启动本机 CarPlay 时生效，启用动态画布时会先协商再启动，投屏中途更换仪表需停止后重新启动；声明式预设仅单向输出画面，不接收仪表触控回传，也不提供车载音频通道。
 
 需要超出上述范围的传输协议、加密握手或编解码器时，请按 [贡献指南](../CONTRIBUTING.md) 提交独立的 App 引擎代码与自动化测试。
 

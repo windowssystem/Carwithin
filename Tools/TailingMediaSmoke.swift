@@ -152,7 +152,13 @@ func tailingMediaSmoke() throws {
         phone: TailingPhoneInfo(package: "test.carwithin", versionCode: 12, model: "iPhone", systemVersion: "16.0",
             width: 1320, height: 2868, rotation: 0), log: { print($0) }, ports: ports, identityProvider: { identity })
     defer { output.close() }
+    let refresh = DispatchSemaphore(value: 0)
+    output.onKeyframeRequest = { refresh.signal() }
     output.start()
+    output.simulateDecoderFailure()
+    output.append(accessUnit) // Arrives inside the cooldown. No further source frames.
+    try require(refresh.wait(timeout: .now() + 0.25) == .timedOut, "不得提前消耗台铃补帧请求")
+    try require(refresh.wait(timeout: .now() + 2) == .success, "台铃冷却后必须再次请求关键帧")
     output.append(accessUnit)
     try require(done.wait(timeout: .now() + 25) == .success, "转码输出超时")
     if let error = failure.get() { throw error }

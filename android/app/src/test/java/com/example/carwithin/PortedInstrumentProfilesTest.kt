@@ -1,9 +1,13 @@
 package com.example.carwithin
 
 import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,7 +38,36 @@ class PortedInstrumentProfilesTest {
     }
 
     @Test
-    fun nwt150Pro2025UsesAnExplicitAPAndOnlyItsOwnAdditionalControlAck() {
+    fun stopDuringControlReadMustNotReplyOrStartAnotherHeartbeat() {
+        val listener = object : MirrorSession.Listener {
+            override fun stats(text: String) {}
+            override fun log(text: String) {}
+            override fun finished() {}
+        }
+        val profile = requireNotNull(InstrumentModel.WUYANG_NWT150_PRO_2025.profile)
+        TailingConnection(null, null, profile, listener).use { connection ->
+            val bytes = java.io.ByteArrayOutputStream()
+            val input = object : java.io.ByteArrayInputStream(TailingProtocol.message(0x10430, 4, null)) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    val n = super.read(b, off, len)
+                    if (available() == 0) connection.close()
+                    return n
+                }
+            }
+            val socket = object : Socket() {
+                override fun setSoTimeout(timeout: Int) {}
+                override fun getInputStream() = input
+                override fun getOutputStream() = bytes
+            }
+            socket.use {
+                org.junit.Assert.assertThrows(IOException::class.java) { connection.easyConnControl(it) }
+                assertEquals(0, bytes.size())
+            }
+        }
+    }
+
+    @Test
+    fun nwt150Pro2025AcknowledgesAllRoadTestedControlCommandsAndSkipsOneWayPush() {
         val model = InstrumentModel.WUYANG_NWT150_PRO_2025
         val profile = requireNotNull(model.profile)
         assertTrue(model.supportsAp)
@@ -42,9 +75,78 @@ class PortedInstrumentProfilesTest {
         assertEquals("192.168.49.1", model.apGateway)
         assertEquals(1024 to 608, profile.width() to profile.height())
         assertTrue(profile.easyConn())
-        assertTrue(TailingConnection.isNwtClientInfoAck(profile, 0x10040))
-        assertFalse(TailingConnection.isNwtClientInfoAck(profile, 0x103b0))
-        assertFalse(TailingConnection.isNwtClientInfoAck(requireNotNull(InstrumentModel.HONDA_NWG150.profile), 0x10040))
+
+        val logs = mutableListOf<String>()
+        val listener = object : MirrorSession.Listener {
+            override fun stats(text: String) {}
+            override fun log(text: String) { synchronized(logs) { logs.add(text) } }
+            override fun finished() {}
+        }
+        TailingConnection(null, null, profile, listener).use { connection ->
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+                Socket("127.0.0.1", server.localPort).use { client ->
+                    client.soTimeout = 1000
+                    server.accept().use { accepted ->
+                        val worker = Thread {
+                            try { connection.easyConnControl(accepted) } catch (_: Exception) {}
+                        }
+                        worker.start()
+
+                        fun exchange(command: Int, id: Int, payload: String? = null): TailingProtocol.Message {
+                            client.getOutputStream().write(TailingProtocol.message(command, id, payload))
+                            client.getOutputStream().flush()
+                            return TailingProtocol.read(client.getInputStream(), true)
+                        }
+
+                        val primary = exchange(0x10000, 1)
+                        assertEquals(0x10001 to 1, primary.command() to primary.id())
+                        val speed = exchange(0x10690, 3, """{"usbSpeed":0,"wifiSpeed":0}""")
+                        assertEquals(0x10691 to 3, speed.command() to speed.id())
+                        val secondary = exchange(0x20000, 4)
+                        assertEquals(0x20001 to 4, secondary.command() to secondary.id())
+
+                        val auth = exchange(0x103b0, 5, """{"channel":"66660766","password":"NWT-SECRET-PASSWORD"}""")
+                        assertEquals(0x103b1 to 5, auth.command() to auth.id())
+                        assertEquals(0, auth.payload().size)
+
+                        val cap = exchange(0x10040, 6, """{"maxNaviIcon":80,"supportFunction":0}""")
+                        assertEquals(0x10041 to 6, cap.command() to cap.id())
+                        assertEquals(0, cap.payload().size)
+
+                        val weather = exchange(0x10630, 7)
+                        assertEquals(0x10631 to 7, weather.command() to weather.id())
+                        assertEquals(0, weather.payload().size)
+
+                        val time = exchange(0x10450, 8)
+                        assertEquals(0x10451 to 8, time.command() to time.id())
+                        assertFalse(JSONObject(String(time.payload(), Charsets.UTF_8)).optString("dateTime").isEmpty())
+
+                        // One-way 0x102b0 notification must not emit 0x102b1 ahead of 0x10431.
+                        client.getOutputStream().write(
+                            TailingProtocol.message(0x102b0, 9, """{"tbox":{"sn":"(null)"}}""")
+                        )
+                        val status = exchange(0x10430, 10)
+                        assertEquals(0x10431 to 10, status.command() to status.id())
+                        assertEquals(0, status.payload().size)
+
+                        val update = exchange(0x104a0, 11, """{"ctrlPort":11026,"dataPort":11025,"pwd":"NWT-UPDATE-SECRET"}""")
+                        assertEquals(0x104a1 to 11, update.command() to update.id())
+                        assertEquals(0, update.payload().size)
+
+                        val genericEven = exchange(0x10490, 12)
+                        assertEquals(0x10491 to 12, genericEven.command() to genericEven.id())
+                        assertEquals(0, genericEven.payload().size)
+
+                        client.close()
+                        worker.join(1000)
+                        assertFalse(worker.isAlive)
+                    }
+                }
+            }
+        }
+        val joinedLogs = synchronized(logs) { logs.joinToString("\n") }
+        assertFalse(joinedLogs.contains("NWT-SECRET-PASSWORD"))
+        assertFalse(joinedLogs.contains("NWT-UPDATE-SECRET"))
     }
 
     @Test

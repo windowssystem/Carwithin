@@ -54,9 +54,9 @@ final class TailingOutputSession: @unchecked Sendable {
     private var latestJPEG: Data?
     private var latestReduced = false
     private var latestSequence: UInt64 = 0
-    private var lastDecoderErrorAt: TimeInterval = -.infinity
-    private var decoderNeedsRecovery = false
-    private var lastDecoderRecoveryAt: TimeInterval = -.infinity
+    private var decodeError: Error? // condition, read after waitForFrames()
+    private var jpegGeneration: UInt64 = 0 // condition
+    private var cooldown = CodecCooldownRecovery() // decodeQueue
     private var reportedJPEGError = false // confined to jpegQueue
     private var lastEncode: TimeInterval = 0
     private var decoder: TailingH264Decoder?
@@ -169,19 +169,6 @@ final class TailingOutputSession: @unchecked Sendable {
             }
             guard isActive else { return }
             do {
-                condition.lock()
-                let recovery = decoderNeedsRecovery
-                let mayRecover = ProcessInfo.processInfo.systemUptime - lastDecoderRecoveryAt >= 2
-                if recovery && keyframe && mayRecover {
-                    decoderNeedsRecovery = false
-                    lastDecoderRecoveryAt = ProcessInfo.processInfo.systemUptime
-                }
-                condition.unlock()
-                if recovery {
-                    guard keyframe, mayRecover else { return }
-                    decoder?.invalidate(); decoder = nil; waitingForKeyframe = true
-                    onLog?(CWL("台铃解码会话失效，正在从关键帧重建"))
-                }
                 let units = try AnnexB.units(in: data)
                 var changed = false
                 var picture: [Data] = []
@@ -190,43 +177,88 @@ final class TailingOutputSession: @unchecked Sendable {
                         if parameters.absorb(unit) { changed = true }
                     } else { picture.append(unit) }
                 }
-                if parameters.isComplete && (changed || decoder == nil) {
-                    guard keyframe else { onKeyframeRequest?(); return }
+                if changed { waitingForKeyframe = true }
+                if waitingForKeyframe {
+                    guard parameters.isComplete else { return }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard keyframe, !picture.isEmpty, cooldown.canRebuild(at: now) else {
+                        if changed || keyframe { handleRefresh(cooldown.keyframeAction(at: now)) }
+                        return
+                    }
                     decoder?.invalidate()
                     decoder = try TailingH264Decoder(configuration: parameters.decoderConfigurationRecord(),
                         output: { [weak self] in self?.encode($0) },
-                        failure: { [weak self] in self?.decoderFailed($0) })
+                        failure: { [weak self] error in
+                            guard let self else { return }
+                            self.condition.lock(); self.decodeError = error; self.condition.unlock()
+                        })
                     onLog?(CWL("台铃 H.264：{1}", [String(describing: decoder?.backendDescription ?? CWL("未创建"))]))
-                    waitingForKeyframe = true
                 }
-                guard let decoder, !picture.isEmpty, !waitingForKeyframe || keyframe else { return }
-                waitingForKeyframe = false
+                guard let decoder, !picture.isEmpty else { return }
                 try decoder.decode(AnnexB.lengthPrefixed(picture),
                     presentationTimeMicroseconds: Int64(ProcessInfo.processInfo.systemUptime * 1_000_000), isKeyframe: keyframe)
                 decoder.waitForFrames()
+                condition.lock()
+                let error = decodeError
+                decodeError = nil
+                condition.unlock()
+                if let error { throw error }
+                if waitingForKeyframe {
+                    waitingForKeyframe = false
+                    cooldown.markRecovered()
+                }
             } catch {
-                waitingForKeyframe = true
                 decoderFailed(error)
             }
         }
     }
 
+    // Confined to decodeQueue. An early IDR completes the shared request even
+    // when this decoder cannot accept it. Always re-arm after the cooldown.
     private func decoderFailed(_ error: Error) {
+        decoder?.invalidate()
+        decoder = nil
+        waitingForKeyframe = true
         condition.lock()
         guard !closed, !failed else { condition.unlock(); return }
-        decoderNeedsRecovery = true
-        let now = ProcessInfo.processInfo.systemUptime
-        let report = now - lastDecoderErrorAt >= 5
-        if report { lastDecoderErrorAt = now }
+        decodeError = nil
+        jpegGeneration &+= 1
+        latestJPEG = nil
         condition.unlock()
-        if report { onLog?(CWL("台铃 H.264 解码失败：{1}", [String(describing: error.localizedDescription)])) }
-        onKeyframeRequest?()
+        let now = ProcessInfo.processInfo.systemUptime
+        if cooldown.recordFailure(at: now) {
+            onLog?(CWL("台铃 H.264 解码失败：{1}", [String(describing: error.localizedDescription)]))
+        }
+        handleRefresh(cooldown.keyframeAction(at: now))
     }
+
+    private func handleRefresh(_ action: CodecCooldownRecovery.KeyframeAction) {
+        switch action {
+        case .coalesced: break
+        case .requestNow:
+            if isActive { onKeyframeRequest?() }
+        case let .scheduleAfter(delay, token):
+            decodeQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.isActive else { return }
+                if let next = self.cooldown.fireScheduledKeyframe(token: token,
+                    at: ProcessInfo.processInfo.systemUptime, stillNeeded: self.waitingForKeyframe) {
+                    self.handleRefresh(next)
+                }
+            }
+        }
+    }
+
+    #if TAILING_MEDIA_SMOKE
+    func simulateDecoderFailure() {
+        decodeQueue.async { [self] in decoderFailed(TailingH264DecoderError.invalidated) }
+    }
+    #endif
 
     private func encode(_ buffer: CVPixelBuffer) {
         condition.lock()
         let now = ProcessInfo.processInfo.systemUptime
         guard !closed, !failed, !encoding, now - lastEncode >= 1.0 / 20 else { condition.unlock(); return }
+        let generation = jpegGeneration
         encoding = true; lastEncode = now
         condition.unlock()
         jpegQueue.async { [self] in
@@ -253,7 +285,7 @@ final class TailingOutputSession: @unchecked Sendable {
                     let encoded = try TailingJPEGEncoder.encode(image, context: context, colorSpace: colorSpace)
                     reportedJPEGError = false
                     condition.lock()
-                    if !closed && !failed {
+                    if !closed && !failed && generation == jpegGeneration {
                         latestJPEG = encoded.data; latestReduced = encoded.reduced
                         latestSequence &+= 1; condition.broadcast()
                     }

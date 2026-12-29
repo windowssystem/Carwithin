@@ -74,6 +74,83 @@ final class LinkEndToEndTests: XCTestCase {
     /// Fixed acks of the CFDL26 burst (cmd + 1, empty).
     private func ack(_ cmd: UInt32) -> Data { PxcFrame(cmd: cmd + 1).encoded() }
 
+    // MARK: - Connection lifecycle regressions
+
+    func testControlWriteFailureClosesOnlyFailedSocket() async throws {
+        let h = makeHarness(connectBackTimeout: 60, stallTimeout: 60) {
+            $0.timings.heartbeatInterval = 60
+        }
+        h.link.start()
+        defer { h.link.stop() }
+        await waitState(h) { $0 == .awaitingCallback }
+
+        let media = try h.dash.openMedia(port: 10921)
+        try await media.send(cmd: 64)
+        let before = try await media.reply()
+        XCTAssertEqual(before.message.cmdType, 65)
+
+        let injected = Locked<LinkFaultStream?>(nil)
+        let stream = try h.net.dial(port: 10922) {
+            let fault = LinkFaultStream($0, failWrites: true)
+            injected.set(fault)
+            return fault
+        }
+        let fault = try XCTUnwrap(injected.current)
+        let control = LinkFakeControl(stream: stream)
+        try await control.send(PxcFrame(cmd: 0x10000))
+        let closed = await linkEventually(timeout: 1) { fault.closes.current > 0 }
+        XCTAssertTrue(closed, "write failure must exit the read loop without waiting for EOF/watchdog")
+        XCTAssertEqual(fault.writes.current, 1)
+
+        // A failed control socket must not tear down a healthy media sibling.
+        try await media.send(cmd: 64)
+        let after = try await media.reply()
+        XCTAssertEqual(after.message.cmdType, 65)
+        let fresh = try h.dash.openControl()
+        try await fresh.send(PxcFrame(cmd: 0x10000))
+        let reply = try await fresh.nextRaw()
+        XCTAssertEqual(reply, linkHex("01 00 01 00 10 00 00 00 11 00 01 00 00 00 00 00"))
+    }
+
+    func testCompletedMediaReadAfterStopDoesNotRestartSource() async throws {
+        let h = makeHarness(connectBackTimeout: 60)
+        h.link.start()
+        defer { h.link.stop() }
+        await waitState(h) { $0 == .awaitingCallback }
+        let injected = Locked<LinkFaultStream?>(nil)
+        let stream = try h.net.dial(port: 10921) {
+            let fault = LinkFaultStream($0, afterRead: { h.link.stop() })
+            injected.set(fault)
+            return fault
+        }
+        let fault = try XCTUnwrap(injected.current)
+        try await LinkFakeMedia(stream: stream).send(cmd: 112)
+        // shutdown closes once; the serving task closes again only after returning.
+        let finished = await linkEventually { fault.closes.current >= 2 }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(fault.writes.current, 0)
+        XCTAssertFalse(h.source.calls.contains { if case .prepare = $0 { return true }; return false })
+        XCTAssertFalse(h.source.calls.contains(.resynchronize))
+    }
+
+    func testCompletedControlReadAfterStopDoesNotReply() async throws {
+        let h = makeHarness(connectBackTimeout: 60)
+        h.link.start()
+        defer { h.link.stop() }
+        await waitState(h) { $0 == .awaitingCallback }
+        let injected = Locked<LinkFaultStream?>(nil)
+        let stream = try h.net.dial(port: 10922) {
+            let fault = LinkFaultStream($0, afterRead: { h.link.stop() })
+            injected.set(fault)
+            return fault
+        }
+        let fault = try XCTUnwrap(injected.current)
+        try await LinkFakeControl(stream: stream).send(PxcFrame(cmd: 0x10000))
+        let finished = await linkEventually { fault.closes.current >= 2 }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(fault.writes.current, 0)
+    }
+
     // MARK: - CFDL16 (BIKE A) full session + touch + disconnect/reconnect
 
     func testCFDL16SessionThenTouchThenReconnect() async throws {

@@ -5,7 +5,8 @@ work_dir="$(mktemp -d /private/tmp/carwithin-motorcycle.XXXXXX)"
 trap 'rm -rf "$work_dir"' EXIT
 swiftc -swift-version 5 \
   "$project_root/Sources/TDSCarKitCore/Localization.swift" \
-  "$project_root/App/TailingSocket.swift" "$project_root/App/TailingProtocol.swift" "$project_root/App/TailingDisplayProfile.swift" "$project_root/App/Zeeho62MediaSize.swift" "$project_root/Sources/TDSCarKitCore/Binary.swift" \
+  "$project_root/App/NiuConnection.swift" "$project_root/App/TailingSocket.swift" "$project_root/App/TailingProtocol.swift" "$project_root/App/TailingDisplayProfile.swift" "$project_root/App/Zeeho62MediaSize.swift" "$project_root/Sources/TDSCarKitCore/Binary.swift" \
+  "$project_root/App/Kove24Protocol.swift" \
   "$project_root/App/EasyConnDiscovery.swift" \
   "$project_root/App/EryaProtocol.swift" "$project_root/App/EryaConnection.swift" \
   "$project_root/App/YunmoProtocol.swift" "$project_root/App/YunmoConnection.swift" \

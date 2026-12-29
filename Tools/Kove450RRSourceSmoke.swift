@@ -22,6 +22,23 @@ private func connect(_ port: UInt16) throws -> TailingSocket {
     try socket.connect(localIP: "127.0.0.1", remoteIP: "127.0.0.1", port: port)
     return socket
 }
+private func eventReader(_ key: SymmetricKey) -> ControlCipher {
+    ControlCipher(readKey: PairVerify.derive(key, salt: "Events-Salt", info: "Events-Write-Encryption-Key"),
+                 writeKey: PairVerify.derive(key, salt: "Events-Salt", info: "Events-Read-Encryption-Key"))
+}
+private func expectKeyRequest(on event: TailingSocket, cipher: ControlCipher, display: String? = nil,
+                              timeout: TimeInterval = 4) throws {
+    let head = try event.readExactly(2, timeout: timeout)
+    let length = Int(head[0]) | Int(head[1]) << 8
+    var parser = RTSPParser()
+    guard let request = try parser.append(cipher.receive(head + event.readExactly(length + 16, timeout: 1))).first,
+          request.method == "POST", request.target == "/command" else {
+        throw Failure(message: "expected encrypted event command")
+    }
+    let body = try dictionary(request.body)
+    let target = (body["params"] as? [String: Any])?["uuid"] as? String
+    try expect(body["type"] as? String == "forceKeyFrame" && target == display, "incorrect keyframe request or display")
+}
 private func header(_ size: Int, kind: UInt8) -> Data {
     var data = Data(count: 128)
     for offset in 0..<4 { data[offset] = UInt8(truncatingIfNeeded: size >> (8 * offset)) }
@@ -90,6 +107,115 @@ private final class PictureProbe {
 }
 
 @main struct Kove450RRSourceSmoke {
+    // The cluster decoder starts with 110. Unlike a browser, it can miss an entire
+    // 111 opening picture (including the only copy of the map's SPS/PPS).
+    static func testEarlyMap() throws {
+        let queue = DispatchQueue(label: "test.kove.early-map")
+        let secret = SymmetricKey(size: .bits256)
+        let media = CarPlayMediaSession(queue: queue, secret: secret, peerAddress: "127.0.0.1",
+            audioEnabled: false, hevc: false, verifiedStreams: .init())
+        defer { queue.sync { media.stop() } }
+        func setup(_ request: [String: Any]) throws -> [String: Any] {
+            try queue.sync { try dictionary(media.setup(plist(request))) }
+        }
+        func open(_ type: Int, _ id: UInt64) throws -> TailingSocket {
+            let reply = try setup(["streams": [["type": type, "streamConnectionID": id]]])
+            guard let stream = (reply["streams"] as? [[String: Any]])?.first,
+                  let port = (stream["dataPort"] as? NSNumber)?.uint16Value else { throw Failure(message: "missing screen port") }
+            return try connect(port)
+        }
+        let lease = KoveVideoSourceLease()
+        let early = DispatchSemaphore(value: 0), attached = DispatchSemaphore(value: 0)
+        let picture = DispatchSemaphore(value: 0)
+        var decoder = PictureProbe(), colors: [Int] = [], failure: Error?
+        var epoch: UInt64? = 0
+        media.koveMapInputEpoch = { [weak media] in lease.accepts(media?.videoSourceID) ? epoch : nil }
+        media.onVideoSourceState = { id, active in
+            if active { _ = lease.begin(id); decoder = PictureProbe(); attached.signal() }
+            else { _ = lease.end(id) }
+        }
+        media.onVideo = { [weak media] data, codec in
+            media?.browserScreens?.receive(data, codec: codec, map: false)
+        }
+        media.browserScreens = BrowserScreenRouter { [weak media] data, codec, _, _ in
+            guard lease.accepts(media?.videoSourceID) else { early.signal(); return }
+            do {
+                if let color = try decoder.receive(data, codec: codec) { colors.append(color) }
+            } catch { failure = error }
+            picture.signal()
+        }
+        func expectPictures(_ expected: [Int]) throws {
+            try expect(picture.wait(timeout: .now() + 2) == .success, "no new map picture")
+            if let error = queue.sync(execute: { failure }) { throw error }
+            try expect(queue.sync { colors == expected }, "wrong screen or stale map picture")
+        }
+        let reply = try setup(["timingPort": 0])
+        guard let port = (reply["eventPort"] as? NSNumber)?.uint16Value else { throw Failure(message: "missing event port") }
+        let map = try open(111, 11)
+        defer { map.close() }
+        let primary = try ScreenPictures(phase: 0), secondary = try ScreenPictures(phase: 2)
+        try map.write(secondary.config + sealed(secondary.first, secret: secret, id: 11, counter: 0))
+        try expect(early.wait(timeout: .now() + 2) == .success, "111 must open before 110")
+        let main = try open(110, 12)
+        defer { main.close() }
+        try expect(attached.wait(timeout: .now() + 2) == .success, "missing main source")
+        try main.write(primary.config + sealed(primary.first, secret: secret, id: 12, counter: 0))
+        // The event socket can also arrive after both pictures.
+        let event = try connect(port)
+        defer { event.close() }
+        let cipher = eventReader(secret)
+        func expectMapRequest(within timeout: TimeInterval = 4) throws {
+            try expectKeyRequest(on: event, cipher: cipher, display: CarPlayMediaSession.mapUUID, timeout: timeout)
+        }
+        func expectQuiet(_ reason: String, for interval: TimeInterval = 1.4) throws {
+            do { _ = try event.readExactly(1, timeout: interval); throw Failure(message: reason) }
+            catch TailingError.timeout {}
+        }
+        try expectMapRequest()
+        try map.write(sealed(secondary.second, secret: secret, id: 11, counter: 1))
+        // Ignore the entire fast round. Neither a 110 IDR nor a 111 delta should satisfy it.
+        for gap: TimeInterval in [1, 2, 3, 4] {
+            let start = ProcessInfo.processInfo.systemUptime
+            try expectMapRequest(within: gap + 1.5)
+            try expect(ProcessInfo.processInfo.systemUptime - start >= gap - 0.4, "overlapping map retries")
+        }
+        try expect(picture.wait(timeout: .now()) == .timedOut, "forwarded a delta before the new map IDR")
+        // Re-handshake without replacing the CarPlay source. An unfinished old round
+        // must not consume the next pair's immediate request or one-second retry.
+        queue.sync { epoch = 2 }
+        try expect(queue.sync { media.recoverMapIfSelected() }, "missed second instrument")
+        try expectMapRequest(within: 2)
+        try expectMapRequest(within: 2)
+        try map.write(sealed(secondary.first, secret: secret, id: 11, counter: 2))
+        try expectPictures([2])
+        try map.write(sealed(secondary.second, secret: secret, id: 11, counter: 3))
+        try expectPictures([2, 3])
+        try expectQuiet("static map requested a new opening", for: 2.6)
+        // A replacement 110 owns a new decoder. The live 111 keeps its own cipher and parameters.
+        let next = try open(110, 13)
+        defer { next.close() }
+        try expect(attached.wait(timeout: .now() + 2) == .success, "replacement not attached")
+        try next.write(primary.config + sealed(primary.first, secret: secret, id: 13, counter: 0))
+        try expectMapRequest()
+        try map.write(sealed(secondary.first, secret: secret, id: 11, counter: 4))
+        try expectPictures([2, 3, 2])
+        try expect(queue.sync { media.recoverMapIfSelected() }, "decoder recovery missed the selected map")
+        try expectMapRequest()
+        _ = try queue.sync { try media.teardown(plist(["streams": [["type": 111]]])) }
+        try expect(queue.sync { !media.recoverMapIfSelected() }, "retired map captured a main request")
+        try next.write(sealed(primary.first, secret: secret, id: 13, counter: 1))
+        try expectPictures([2, 3, 2, 0])
+        try expectQuiet("retry after map teardown")
+        let replacement = try open(111, 14)
+        defer { replacement.close() }
+        try replacement.write(secondary.config)
+        try expectMapRequest()
+        try expectMapRequest()
+        queue.sync { epoch = nil } // Output stopped while the CarPlay session is still live.
+        try expectQuiet("retry after instrument stop", for: 2.6)
+        print("PASS early map: 111 before 110, late event, slow retry, new pair, decoded updates, static, new lease, fallback and stop")
+    }
+
     static func testBrowserMap() throws {
         let queue = DispatchQueue(label: "test.browser.dual")
         let secret = SymmetricKey(size: .bits256)
@@ -142,6 +268,28 @@ private final class PictureProbe {
     }
 
     static func main() throws {
+        var watch = BackgroundVideoProgress()
+        watch.begin(now: 0)
+        try expect(!watch.needsKeyFrame(map: false, now: 6), "no recovery before first frame")
+        _ = watch.received(map: true, now: 7)
+        try expect(!watch.needsKeyFrame(map: true, now: 11), "live source")
+        try expect(!watch.needsKeyFrame(map: false, now: 12), "wrong display")
+        try expect(watch.needsKeyFrame(map: true, now: 12), "quiet map")
+        try expect(!watch.needsKeyFrame(map: true, now: 17), "recovery throttle")
+        try expect(watch.received(map: true, now: 18), "map resumed")
+        try expect(!watch.received(map: true, now: 19), "one recovery log")
+        try expect(watch.needsKeyFrame(map: true, now: 24), "second recovery")
+        try expect(watch.needsKeyFrame(map: true, now: 44), "third recovery")
+        try expect(!watch.needsKeyFrame(map: true, now: 90), "bounded retries")
+        watch.end()
+        _ = watch.received(map: false, now: 100)
+        watch.begin(now: 110)
+        try expect(!watch.needsKeyFrame(map: false, now: 111), "new background grace")
+        try expect(watch.needsKeyFrame(map: false, now: 115), "main screen recovery")
+        watch.end()
+        try expect(!watch.needsKeyFrame(map: false, now: 180), "foreground cancellation")
+        print("PASS: background stream selection, grace, recovery, throttle and cancellation")
+        try testEarlyMap()
         try testBrowserMap()
         let queue = DispatchQueue(label: "test.carplay.video")
         let secret = SymmetricKey(size: .bits256)
@@ -209,24 +357,12 @@ private final class PictureProbe {
                        "retired port started output or lost close reason \(reason)")
         }
         observe()
-        func eventReader(_ key: SymmetricKey) -> ControlCipher {
-            ControlCipher(readKey: PairVerify.derive(key, salt: "Events-Salt", info: "Events-Write-Encryption-Key"),
-                         writeKey: PairVerify.derive(key, salt: "Events-Salt", info: "Events-Read-Encryption-Key"))
-        }
         var event = try connect(initial()); defer { event.close() }
         var eventCipher = eventReader(secret)
-        func expectKeyRequest() throws {
-            let head = try event.readExactly(2, timeout: 4)
-            let length = Int(head[0]) | Int(head[1]) << 8
-            var parser = RTSPParser()
-            let request = try parser.append(eventCipher.receive(head + event.readExactly(length + 16, timeout: 1))).first
-            try expect(request?.method == "POST" && request?.target == "/command", "expected encrypted event command")
-            try expect(try dictionary(request!.body)["type"] as? String == "forceKeyFrame", "expected a keyframe request")
-        }
         let frames = try ScreenPictures(phase: 0), replacement = try ScreenPictures(phase: 2)
         let firstID: UInt64 = 0xf123456789abcdef
         let port = try setup(firstID), first = try connect(port), a = try next(true)
-        try expectKeyRequest() // silent first TCP still asks the iPhone
+        try expectKeyRequest(on: event, cipher: eventCipher) // silent first TCP still asks the iPhone
         let firstWire = try sealed(frames.first, secret: secret, id: firstID, counter: 0)
         try first.write(frames.config + firstWire.prefix(71)); try first.write(Data(firstWire.dropFirst(71)))
         try nextPicture(0)
@@ -247,7 +383,7 @@ private final class PictureProbe {
         let resumedPort = try setup(2), resumed = try connect(resumedPort), b = try next(true)
         try expect(a != b && lease.accepts(b), "fresh TCP owner")
         try resumed.write(replacement.config) // parameter sets are not a picture
-        try expectKeyRequest()
+        try expectKeyRequest(on: event, cipher: eventCipher)
         try resumed.write(sealed(replacement.first, secret: secret, id: 2, counter: 0))
         try nextPicture(2)
         try resumed.write(sealed(replacement.second, secret: secret, id: 2, counter: 1))
@@ -294,7 +430,7 @@ private final class PictureProbe {
         queue.sync { session = newMedia(freshSecret, .init()); observe() }
         event = try connect(initial()); eventCipher = eventReader(freshSecret)
         let fresh = try connect(setup(firstID)), g = try next(true)
-        try expectKeyRequest()
+        try expectKeyRequest(on: event, cipher: eventCipher)
         try fresh.write(replacement.config + sealed(replacement.first, secret: freshSecret, id: firstID, counter: 0))
         try nextPicture(2)
         queue.sync { session.stop() }; try next(false, g); fresh.close()
@@ -348,7 +484,7 @@ private final class PictureProbe {
         let ninebot = try connect(setup(ninebotID))
         defer { ninebot.close() }
         try ninebot.write(frames.config)
-        try expectKeyRequest()
+        try expectKeyRequest(on: event, cipher: eventCipher)
         try expect(queue.sync { milestones == [.screenSetup, .videoTCP] }, "screen setup and video TCP must be distinct")
         try ninebot.write(sealed(frames.first, secret: legacyKey, id: ninebotID, counter: 0))
         try nextPicture(0)
@@ -362,8 +498,8 @@ private final class PictureProbe {
         let configOnly = try connect(setup(11))
         defer { configOnly.close() }
         try configOnly.write(frames.config)
-        try expectKeyRequest()
-        try expectKeyRequest()
+        try expectKeyRequest(on: event, cipher: eventCipher)
+        try expectKeyRequest(on: event, cipher: eventCipher)
         do {
             _ = try event.readExactly(1, timeout: 3.4)
             throw Failure(message: "Opening picture recovery exceeded two attempts")

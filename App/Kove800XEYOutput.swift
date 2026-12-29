@@ -15,6 +15,7 @@ final class Kove800XEYOutput {
     private var target = ""
     private var running = false
     private var videoReady = false
+    private var opening = H264OpeningFrame()
     private var awaitingKeyframe = true
     private var pendingVideoBytes = 0
     private let maximumVideoBacklog = 512 * 1024
@@ -48,7 +49,19 @@ final class Kove800XEYOutput {
     func append(_ data: Data, codec: VideoCodec, keyframe: Bool) {
         guard codec == .h264, !data.isEmpty else { return }
         queue.async { [weak self] in
-            guard let self, self.running, self.videoReady else { return }
+            guard let self, self.running else { return }
+            if self.frameCount == 0 {
+                let first = self.opening.accept(data)
+                guard self.videoReady else { return }
+                guard let first else {
+                    self.requestKeyframe?()
+                    return
+                }
+                self.awaitingKeyframe = false
+                self.sendVideo(first)
+                return
+            }
+            guard self.videoReady else { return }
             guard self.pendingVideoBytes <= self.maximumVideoBacklog else {
                 self.awaitingKeyframe = true
                 return
@@ -68,6 +81,8 @@ final class Kove800XEYOutput {
 
     private func stopLocked(notify: Bool) {
         running = false
+        frameCount = 0
+        opening = H264OpeningFrame()
         videoReady = false
         awaitingKeyframe = true
         pendingVideoBytes = 0

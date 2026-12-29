@@ -1,6 +1,8 @@
 package com.example.carwithin
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,23 +32,33 @@ internal data class OutputDisplayArea(val left: Int = 0, val right: Int = 0, val
     }
 }
 
+internal fun defaultOutputDisplayArea(model: InstrumentModel): OutputDisplayArea = when (model) {
+    InstrumentModel.ZEEHO_AE5I -> OutputDisplayArea(top = 58, bottom = 58)
+    InstrumentModel.KOVE_800X_HARD -> OutputDisplayArea(bottom = 30)
+    else -> OutputDisplayArea()
+}
+
+// Optional inset based on the 1024×608 SR250GT photo in #410. Never hide vehicle warnings.
+internal val sr250GtInset = OutputDisplayArea(left = 144, bottom = 216)
+
 @Composable
 internal fun OutputDisplayAreaDialog(
     model: InstrumentModel,
     initial: OutputDisplayArea,
+    imported: VehicleProfile? = null,
     dismiss: () -> Unit,
     apply: (OutputDisplayArea) -> Unit,
 ) {
-    val profile = requireNotNull(model.profile)
+    val profile = imported?.profile ?: requireNotNull(model.profile)
     val width = profile.width()
     val height = profile.height()
     var area by remember(model, initial) { mutableStateOf(initial) }
     val green = MaterialTheme.colorScheme.tertiary
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text("显示区域 · ${model.title}") },
+        title = { Text("显示区域 · " + (imported?.name ?: model.title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Canvas(Modifier.fillMaxWidth().aspectRatio(width.toFloat() / height)) {
                     val x = size.width / width
                     val y = size.height / height
@@ -54,11 +66,17 @@ internal fun OutputDisplayAreaDialog(
                     drawRect(green, Offset(area.left * x, area.top * y),
                         Size((width - area.left - area.right) * x, (height - area.top - area.bottom) * y))
                 }
+                if (model == InstrumentModel.VOGE_SR250GT) {
+                    Text("如原车指示灯与导航重叠，可缩小导航区域。原车告警仍会显示。", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { area = sr250GtInset.bounded(width, height) }) {
+                        Text("避让左侧和底部指示灯")
+                    }
+                }
                 MarginControl("左", area.left, width - area.right - OutputDisplayArea.MIN_SIZE) { area = area.copy(left = it) }
                 MarginControl("右", area.right, width - area.left - OutputDisplayArea.MIN_SIZE) { area = area.copy(right = it) }
                 MarginControl("上", area.top, height - area.bottom - OutputDisplayArea.MIN_SIZE) { area = area.copy(top = it) }
                 MarginControl("下", area.bottom, height - area.top - OutputDisplayArea.MIN_SIZE) { area = area.copy(bottom = it) }
-                TextButton(onClick = { area = OutputDisplayArea() }) { Text("恢复默认") }
+                TextButton(onClick = { area = defaultOutputDisplayArea(model) }) { Text("恢复默认") }
             }
         },
         confirmButton = { TextButton(onClick = { apply(area) }) { Text("应用") } },

@@ -2,46 +2,63 @@
 
 **English** · [简体中文](README.md) · [Website](https://www.carwithin.top/) · [Download](#download-and-install) · [Check compatibility](#dashboard-compatibility) · [Quick start](#quick-start) · [Report an issue](https://github.com/xmz28/CarWithin/issues)
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![iOS 1.2.0](https://img.shields.io/badge/iOS-v1.2.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.2.0) [![Android 1.2.0](https://img.shields.io/badge/Android-v1.2.0-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![iOS 1.4.0](https://img.shields.io/badge/iOS-v1.4.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.4.0) [![Android 1.4.0](https://img.shields.io/badge/Android-v1.4.0-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 **CarWithin brings navigation and music to your phone or a compatible dashboard.** Run CarPlay on your iPhone, in a browser or on a wireless CarLife head unit. Android receives CarLife on the same phone and supports touch input and Wi-Fi Direct dashboard streaming.
 
 ## Download and install
 
+> **If you use on-device CarPlay, hold off on upgrading to iOS 27.4.** On-device CarPlay support is pending. On iOS 27.4, browser and supported Wi-Fi dashboard outputs switch to Compatibility mode with the GPS speedometer by default.
+
 | Platform | Package | Release notes | Source |
 | --- | --- | --- | --- |
-| iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-unsigned.ipa) | [1.2.0 (28)](https://github.com/xmz28/CarWithin/releases/tag/v1.2.0) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-source.tar.gz) |
-| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0.apk) | [1.2.0 (12)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0-source.zip) |
+| iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.4.0/CarWithin-1.4.0-unsigned.ipa) | [1.4.0 (32)](https://github.com/xmz28/CarWithin/releases/tag/v1.4.0) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.4.0/CarWithin-1.4.0-source.tar.gz) |
+| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0.apk) | [1.4.0 (15)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0-source.zip) |
 
 **iOS** requires signing. Reuse your bundle ID and compatible signing credentials for upgrades. **Android** needs a compatible provider such as Xiaomi CarWith or Baidu CarLife+.
 
-[Download page](https://www.carwithin.top/#download) · [Quark backup download (Android APK / iOS IPA)](https://pan.quark.cn/s/4672153beb39) · [All releases](https://github.com/xmz28/CarWithin/releases)
+[Download page](https://www.carwithin.top/#download) · [Quark download](https://pan.quark.cn/s/4672153beb39) · [All releases](https://github.com/xmz28/CarWithin/releases)
 
 <details>
 <summary>Installation, upgrades and changes</summary>
 
 ### iPhone / iPad
 
-- Download `CarWithin-1.2.0-unsigned.ipa` under Assets, then sign and install it with your sideloading tool. **When updating, reuse the same bundle ID and a compatible signing setup** so saved Wi-Fi presets and vehicle pairings are preserved.
+- Download `CarWithin-1.4.0-unsigned.ipa` under Assets, then sign and install it with your sideloading tool. **When updating, reuse the same bundle ID and a compatible signing setup** so saved Wi-Fi presets and vehicle pairings are preserved.
 - Requires iOS/iPadOS 16.0+ on arm64. On-device CarPlay, audio, and background behavior are not fully tested on iOS 16.x. CarWithin uses private iOS interfaces, so compatibility may need re-verification after an OS update.
 
 ### Android
 
 - Requires Android 8.0+. Running CarLife on the same phone requires a compatible CarLife component. Existing users can update under Settings → About → Check for updates.
 
-**Android 1.2.0** adapts the CarLife canvas to dashboard geometry. Standalone Baidu CarLife+ can follow the primary browser window.
+**Android 1.4.0** adds experimental presets for the 2026 SYM Husky 150, Likemoto Gobi 250 and NIU NX Wind Pro. Swipe left from the right edge to open the fullscreen menu. You can now copy a connection summary and use Quark Drive when GitHub is slow. [Android guide](android/README.en.md)
 
 [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/latest)
 
-**iOS 1.2.0**
+**iOS 1.4.0 (32)**
 
-- To show the navigation map on the external screen, stop projection and turn on Map only on secondary display below Display in CarPlay settings. The phone keeps the full touch interface. The main screen appears while waiting for the map or after the secondary stream disconnects.
-- BMS adds a vertical layout and a Ninebot bottom-right shortcut. The map can show battery data in the browser and on dashboards that already support the overlay.
-- Improved video recovery and streaming on 4.3, 5 and 7 inch Ninebot displays and memory use on ZEEHO AE6 Pro. Honda NS125LA users can restore the projection page manually.
-- Added experimental read-only Daly / 100Balance and TianPower profiles, improved LuXing reconnection and adjusted local CarPlay clock sync on iOS 16.
-- For earlier releases, see the [release changelog](CHANGELOG.en.md).
+- Browser projection can start immediately when Wi-Fi already has an address at launch. The app still waits for the address to settle after network changes.
+- Open http://c.local/ in a browser. The alias is on by default and can be renamed. The old default port 9888 migrates to 80. Custom ports are retained.
+- Choose Compatibility mode for a GPS speedometer or animated test pattern. Experimental split view pairs the CarPlay home screen or secondary map with the speedometer.
+- Improved handling of calls and audio interruptions. Export logs or draft an email from Feedback. Logs include the app version, device model and OS version.
+- Adjusted the Shouqu 4.3-inch display area and added presets including the CFMOTO 800NK Standard 5-inch, SYM Husky 150 and SYM Cruisym 250.
+- [Version history](CHANGELOG.en.md)
 
 </details>
+
+## Does the map update when Wi-Fi returns?
+
+We fixed a freeze on some dashboards when switching apps. A dashboard can acknowledge a connection while still showing the last intersection. **iOS 1.3.0** checks for fresh CarPlay frames. Enable background keep-alive and let the iPhone rejoin the dashboard’s Wi-Fi when you return.
+
+We projected from a real iPhone to a Mac emulating the dashboard. With the app in the background, we interrupted the connection and froze the old video source. The Mac decoded both streams to check whether a page change appeared on the dashboard.
+
+| Development build test | Result |
+| --- | --- |
+| 69 built-in presets | All 69 showed changing pictures again. We confirmed 135 of 138 page changes in the first pass. Three lacked a reference frame. |
+| Six presets, 12 min 15 s each | All 18 simulated outages of 8, 35 and 60 seconds recovered in the background. |
+| Wi-Fi switched off and on in iPhone Settings | One retest each with CFMOTO 500SR, Ninebot 7-inch and ZEEHO AE2 Pro recovered without reopening the app. |
+
+The receiver was a Mac. Dashboard firmware, Bluetooth wake-up and network conditions can affect real vehicles. [Methods and results (Chinese)](docs/ios-1.3.0-recovery.md)
 
 ![CarWithin connection diagram showing playback on iPhone and output to a browser, wireless CarLife, compatible dashboards, or experimental AirPlay.](docs/images/carwithin-connections-en.png)
 
@@ -150,8 +167,10 @@ Connect the iPhone and receiver to the same Wi-Fi. Select Browser, enable the LA
 
 | Mode | When to use it | Default port |
 | --- | --- | --- |
-| HTTP | First connection, network troubleshooting, or MSE compatibility playback | `9888` |
+| HTTP | First connection, network troubleshooting, or MSE compatibility playback | `80` |
 | HTTPS | Lower-latency playback in browsers supporting WebCodecs | `9889` |
+
+- Browser output enables the local alias by default. On the same Wi-Fi, open `http://c.local/` or customize the name (e.g. `ride.local`). The old default port 9888 migrates once to 80 with the alias enabled. Custom ports are preserved. Include nonstandard ports, e.g. `http://c.local:9888/`. Use the displayed IP address if mDNS is unavailable.
 
 - **Set up HTTPS:** Open the HTTP receiver page on the **receiving device** first, tap HTTPS setup, verify the certificate fingerprint against the iPhone log, and install/trust the local root CA (on iOS, enable full trust under Certificate Trust Settings; on Android, install as a CA certificate). For `sslip.io` or `DuckDNS` with imported P12 certificates, see [HTTPS-SETUP.md](HTTPS-SETUP.md).
 - **Audio routing:** **iPhone output** (default) uses the active speaker or paired Bluetooth audio route; **Wi-Fi audio** sends sound to the browser after restarting CarPlay (tap Enable Audio on the page if autoplay is blocked; phone calls and Siri stay on the iPhone).
@@ -215,7 +234,11 @@ A local port is occupied. Stop CarWithin, quit Ninebot navigation casting and ot
 <details>
 <summary>Updates & bug reports</summary>
 
-Check for updates under **Settings → About → Check for updates** (verifies downloaded IPAs and opens the share sheet for your signing tool; auto-checks every 24h while idle). Submit feedback via the [survey](https://v.wjx.cn/vm/e5IX6eZ.aspx) or [GitHub Issues](https://github.com/xmz28/CarWithin/issues) with device models, OS versions, output settings, and redacted snippets from **Diagnostics & Experiments → Logs**.
+Check for updates under **Settings → About → Check for updates** (verifies downloaded IPAs and opens the share sheet for your signing tool; auto-checks every 24h while idle).
+
+**iOS feedback** — After reproducing the problem, open **Settings → Feedback & Suggestions**. Use **Export logs** to save or share the file, or **Email logs to the developer** to review the attachment and add your vehicle model, the time and steps before sending. If Mail is unavailable, copy the address and choose another email app. You can also use the [survey](https://v.wjx.cn/vm/e5IX6eZ.aspx) or [GitHub Issues](https://github.com/xmz28/CarWithin/issues).
+
+Basic logs are saved by default. For longer tests, enable debug mode under **Diagnostics & Experiments → Manage logs** before reproducing the problem. Exports include the app version, build number, hardware model, OS version and connection history. Redact personal information before posting publicly.
 
 </details>
 
@@ -244,6 +267,8 @@ Development and testing contributions: [yiquchangge1](https://github.com/yiqucha
 Leon (adaptation source code for 10 experimental dashboard presets), [XiAn-JackMa](https://github.com/XiAn-JackMa) (volume-button mapping, automatic volume restore, and CFMOTO 150SCF vehicle testing), [JerryFake](https://github.com/JerryFake) (ZXMOTO 820R dashboard adaptation and vehicle testing), [nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom) (background BMS overlay rendering and vehicle feedback, ANT reconnect on foreground).
 
 [kanen321](https://github.com/kanen321) (CFMOTO 800MT-X instrument support, dual-channel keepalive and portrait layout), [silas-zones](https://github.com/silas-zones) (Voge 250RR instrument support and on-bike test-pattern verification), [FANpingan](https://github.com/FANpingan) (Android Honor CarLife adapter connection fix).
+
+Thanks to 阿荣 for SYM protocol and test notes for the 2026 Husky 150 Standard and Cruisym 250, and to 8乘9等于六十几 for the KOVE 800X Cross Android test build and reference material on sharing the Amap window.
 
 [Yont502](https://github.com/Yont502) (ZEEHO AE3/AE3i five-inch profiles and protocol validation), [zhanxin-xu](https://github.com/zhanxin-xu) (Android KOVE 450RR Man Island first generation, EasyConn Bluetooth and full Amap layout), [lzmdps](https://github.com/lzmdps) (Full Amap layout for OPPO Car+ on Android), [zzw757026112-oss](https://github.com/zzw757026112-oss) (iOS 16 startup sequencing reference from CarWithinPro).
 

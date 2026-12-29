@@ -126,7 +126,11 @@ final class TailingConnection: @unchecked Sendable {
         try checkLocked()
         guard let mediaSize else { throw TailingError.protocolFailure("仪表启动了视频但未协商画面尺寸") }
         if isZeeho && !qianjiang {
+            #if DEBUG
+            if InstrumentLab.current == nil { UserDefaults.standard.set(targetIP, forKey: TailingDiscovery.savedAddressKey) }
+            #else
             UserDefaults.standard.set(targetIP, forKey: TailingDiscovery.savedAddressKey)
+            #endif
             log("极核仪表连接地址 \(targetIP)，PXC 握手及媒体协商通过")
         }
         log("\(dashboard) 媒体协商完成，等待仪表逐帧请求")

@@ -13,12 +13,16 @@ final class KoveConnection: NSObject, @unchecked Sendable {
     private let condition = NSCondition()
 
     private var closed = false
-    private var failure: Error?
     private var videoReady = false
     private var videoGeneration: UInt64 = 0
     private var videoWriteInFlight = false
     private var videoWriteSerial: UInt64 = 0
+    private let listenerShutdown = DispatchGroup()
     private var listeners: [UInt16: NWListener] = [:]
+    private var readyPorts = Set<UInt16>()
+    private var lastVideoWrite: Double?
+    private var lastHeartbeatWrite: Double?
+    private var heartbeatPending = false
     private var controlConnection: NWConnection?
     private var videoConnection: NWConnection?
     private var heartbeatConnection: NWConnection?
@@ -61,46 +65,49 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         self.onControl = onControl
     }
 
+    // A connection belongs to exactly one output session.
     func start() {
-        condition.lock()
-        closed = false
-        failure = nil
-        videoReady = false
-        videoWriteInFlight = false
-        condition.broadcast()
-        condition.unlock()
         queue.async { [self] in
-            stopping = false
-            mirrorRequested = false
-            mirrorSent = false
-            bleReady = false
-            controlHandshakeCompleted = false
-            controlParser = KoveControlParser()
-            bleControlParser = KoveControlParser()
-            writeQueue.removeAll(); writing = false
+            guard !stopping, !closed, central == nil else { return }
             setupListeners()
+            #if DEBUG
+            if InstrumentLab.current == nil { central = CBCentralManager(delegate: self, queue: queue) }
+            #else
             central = CBCentralManager(delegate: self, queue: queue)
+            #endif
         }
     }
 
     func stop() {
-        queue.async { [self] in
-            guard !closed, !stopping else { return }
+        // Release the old listeners before a rapid stop/start binds the same ports.
+        let didStop = queue.sync { [self] in
+            guard !closed, !stopping else { return false }
+            condition.lock()
             stopping = true
+            videoReady = false
+            videoWriteInFlight = false
+            videoWriteSerial &+= 1
+            let previous = videoConnection
+            videoConnection = nil
+            condition.broadcast()
+            condition.unlock()
+            // This is the obsolete video stream only. Do not drain queued H.264
+            // after stop. ThinkerRide immediately rebinds TCP 15456 on a preset switch.
+            previous?.forceCancel()
+            central?.stopScan()
+            bleHeartbeatTimer?.cancel(); bleHeartbeatTimer = nil
             sendMirror(active: false)
             heartbeatTimer?.cancel(); heartbeatTimer = nil
             videoHeartbeatTimer?.cancel(); videoHeartbeatTimer = nil
             listeners.values.forEach { $0.cancel() }; listeners.removeAll()
             controlConnection?.cancel(); controlConnection = nil
-            videoConnection?.cancel(); videoConnection = nil
             heartbeatConnection?.cancel(); heartbeatConnection = nil
-            condition.lock()
-            videoReady = false
-            videoWriteInFlight = false
-            condition.broadcast()
-            condition.unlock()
             queue.asyncAfter(deadline: .now() + 0.45) { [self] in closeAfterWrites(attempt: 0) }
+            return true
         }
+        // NWListener.cancel() returns before the kernel releases the listening socket.
+        // Wait outside its callback queue. A delayed release still has the bind retry.
+        if didStop { _ = listenerShutdown.wait(timeout: .now() + 0.2) }
     }
 
     private func closeAfterWrites(attempt: Int) {
@@ -121,13 +128,6 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         condition.broadcast()
         condition.unlock()
 
-        heartbeatTimer?.cancel(); heartbeatTimer = nil
-        videoHeartbeatTimer?.cancel(); videoHeartbeatTimer = nil
-        bleHeartbeatTimer?.cancel(); bleHeartbeatTimer = nil
-        listeners.values.forEach { $0.cancel() }; listeners.removeAll()
-        controlConnection?.cancel(); controlConnection = nil
-        videoConnection?.cancel(); videoConnection = nil
-        heartbeatConnection?.cancel(); heartbeatConnection = nil
         central?.stopScan()
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         central?.delegate = nil; central = nil
@@ -139,42 +139,42 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         bleControlParser = KoveControlParser()
     }
 
-    func checkHealth() throws {
-        condition.lock(); defer { condition.unlock() }
-        try checkLocked()
-    }
-
-    private func checkLocked() throws {
-        if let failure { throw failure }
-        if closed { throw TailingError.closed }
-    }
-
-    @discardableResult
-    func waitForVideo(timeout: TimeInterval = 60) throws -> UInt64 {
+    func waitForVideo(timeout: TimeInterval = 6) throws -> UInt64 {
         condition.lock()
         defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(timeout)
-        while !closed && failure == nil && !videoReady {
-            if !condition.wait(until: deadline) {
-                throw TailingError.timeout("等待凯越 800X 视频通道，请在仪表上打开屏幕导航")
+        while !closed && !stopping && !videoReady {
+            if !condition.wait(until: deadline), !videoReady, !stopping, !closed {
+                queue.async { [weak self] in self?.retryMirrorIfNeeded() }
+                throw TailingError.timeout("等待凯越 800X 视频通道")
             }
         }
-        try checkLocked()
+        guard !closed, !stopping else { throw TailingError.closed }
         return videoGeneration
+    }
+
+    // BLE may become usable before the TFT initiates its control connection.
+    // Retry only while video is absent, and back off if the dashboard is idle.
+    private var mirrorAttempts = 0
+    private var nextMirrorAttempt = 0.0
+    private func retryMirrorIfNeeded() {
+        guard !closed, !stopping, videoConnection == nil, bleReady, !writing, writeQueue.isEmpty,
+              ProcessInfo.processInfo.systemUptime >= nextMirrorAttempt else { return }
+        mirrorSent = false
+        sendMirror(active: true)
     }
 
     /// Sends one complete Annex-B access unit and waits for Network.framework to consume it.
     /// This bounds latency instead of queuing seconds of H.264 behind a slow Wi-Fi link.
-    func sendH264(_ accessUnit: Data) throws {
+    func sendH264(_ accessUnit: Data, generation: UInt64) throws {
         guard accessUnit.count > 4, accessUnit.count <= 8 * 1024 * 1024,
               accessUnit.prefix(4) == Data([0, 0, 0, 1]) else {
             throw TailingError.protocolFailure("凯越 800X H.264 Annex B 帧无效或过长")
         }
         condition.lock()
-        guard !closed, failure == nil, videoReady, let video = videoConnection else {
-            let error: Error = failure ?? TailingError.closed
+        guard !closed, !stopping, videoReady, videoGeneration == generation, let video = videoConnection else {
             condition.unlock()
-            throw error
+            throw TailingError.closed
         }
         videoWriteSerial &+= 1
         let writeSerial = videoWriteSerial
@@ -182,13 +182,16 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         condition.unlock()
 
         queue.async { [self] in
+            guard videoConnection === video else { return }
             video.send(content: accessUnit, completion: .contentProcessed { [self] error in
+                if let error {
+                    markVideoDisconnected(video, reason: error.localizedDescription)
+                    return
+                }
                 condition.lock()
                 if videoWriteSerial == writeSerial {
+                    lastVideoWrite = ProcessInfo.processInfo.systemUptime
                     videoWriteInFlight = false
-                    if let error, videoConnection === video, failure == nil {
-                        failure = TailingError.channel("发送凯越 800X H.264", error)
-                    }
                 }
                 condition.broadcast()
                 condition.unlock()
@@ -199,8 +202,8 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         defer { condition.unlock() }
         var error: Error?
         let deadline = Date().addingTimeInterval(2)
-        while videoWriteSerial == writeSerial && videoWriteInFlight && !closed && failure == nil {
-            if !condition.wait(until: deadline) {
+        while videoWriteSerial == writeSerial && videoWriteInFlight && !closed && !stopping {
+            if !condition.wait(until: deadline), videoWriteSerial == writeSerial, videoWriteInFlight {
                 // A stalled write drops this video generation only; the session survives and
                 // the next frame waits for a fresh VideoSize handshake and IDR.
                 error = TailingError.timeout("凯越 800X 视频通道写入")
@@ -210,22 +213,12 @@ final class KoveConnection: NSObject, @unchecked Sendable {
                 condition.broadcast()
                 queue.async { [self] in
                     markVideoDisconnected(video, reason: "写入超时")
-                    video.cancel()
                 }
                 break
             }
         }
         if let error { throw error }
-        try checkLocked()
-    }
-
-    private func fail(_ error: Error) {
-        condition.lock()
-        guard !closed, failure == nil else { condition.unlock(); return }
-        failure = error
-        condition.broadcast()
-        condition.unlock()
-        onLog("凯越 800X 连接异常：\(error.localizedDescription)")
+        guard !stopping, !closed, videoWriteSerial == writeSerial else { throw TailingError.closed }
     }
 
     // MARK: - TCP listeners
@@ -237,27 +230,53 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         onLog("凯越 800X 正在监听 \(localAddress):\(KoveProtocol.controlPort)/\(KoveProtocol.heartbeatPort)/\(KoveProtocol.videoPort)")
     }
 
-    private func setupListener(port: UInt16, name: String,
+    private func setupListener(port: UInt16, name: String, attempt: Int = 0,
                                handler: @escaping (NWConnection) -> Void) {
+        guard !closed, !stopping, listeners[port] == nil else { return }
+        let retry: (Error) -> Void = { [weak self] error in
+            guard let self, !self.stopping, !self.closed else { return }
+            self.readyPorts.remove(port)
+            self.listeners.removeValue(forKey: port)?.cancel()
+            let delay = min(5.0, 0.25 * Double(1 << min(attempt, 5)))
+            if attempt < 3 || attempt % 12 == 0 {
+                self.onLog("凯越 800X \(name)监听 TCP\(port) 暂不可用，\(delay) 秒后重试：\(error.localizedDescription)")
+            }
+            self.queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.setupListener(port: port, name: name, attempt: attempt + 1, handler: handler)
+            }
+        }
         do {
             let parameters = NWParameters.tcp
+            parameters.allowLocalEndpointReuse = true
             parameters.requiredInterfaceType = .wifi
             let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port)!)
-            listener.newConnectionHandler = handler
-            listener.stateUpdateHandler = { [weak self] state in
-                guard let self else { return }
+            listener.newConnectionHandler = { [weak self, weak listener] connection in
+                guard let self, let listener, !self.stopping, self.listeners[port] === listener else {
+                    connection.cancel()
+                    return
+                }
+                handler(connection)
+            }
+            listenerShutdown.enter()
+            listener.stateUpdateHandler = { [weak self, weak listener, listenerShutdown] state in
+                if case .cancelled = state { listenerShutdown.leave(); return }
+                guard let self, let listener, self.listeners[port] === listener else { return }
                 switch state {
                 case .ready:
+                    self.readyPorts.insert(port)
                     self.onLog("凯越 800X \(name)通道 TCP\(port) 已就绪")
+                    if self.mirrorRequested { self.sendMirror(active: true) }
+                case .waiting:
+                    self.readyPorts.remove(port)
                 case .failed(let error):
-                    self.fail(TailingError.channel("凯越 800X \(name)监听 TCP\(port)", error))
+                    retry(error)
                 default:
                     break
                 }
             }
             listeners[port] = listener
             listener.start(queue: queue)
-        } catch { fail(error) }
+        } catch { retry(error) }
     }
 
     private func acceptControl(_ connection: NWConnection) {
@@ -266,19 +285,17 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         controlHandshakeCompleted = false
         controlParser = KoveControlParser()
         connection.stateUpdateHandler = { [weak self, weak connection] state in
-            guard let self else { return }
+            guard let self, let connection, self.controlConnection === connection else { return }
             switch state {
             case .ready:
-                guard let connection else { return }
                 self.onLog("凯越 800X 仪表已回连控制通道")
                 for packet in KoveProtocol.initialControlSequence() { self.send(connection, packet) }
                 self.receiveControl(connection)
             case .failed(let error):
-                if self.controlConnection === connection {
-                    self.onLog("凯越 800X 控制通道断开：\(error.localizedDescription)")
-                }
+                self.onLog("凯越 800X 控制通道断开：\(error.localizedDescription)")
+                self.controlConnection = nil
             case .cancelled:
-                if self.controlConnection === connection { self.controlHandshakeCompleted = false }
+                self.controlConnection = nil
             default:
                 break
             }
@@ -289,8 +306,9 @@ final class KoveConnection: NSObject, @unchecked Sendable {
     private func receiveControl(_ connection: NWConnection) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) {
             [weak self, weak connection] data, _, complete, error in
-            guard let self, let connection else { return }
+            guard let self, let connection, self.controlConnection === connection else { return }
             if let error {
+                connection.cancel()
                 self.onLog("凯越 800X 控制读取中断：\(error.localizedDescription)")
                 return
             }
@@ -309,27 +327,27 @@ final class KoveConnection: NSObject, @unchecked Sendable {
                         guard let self, !self.stopping, !self.closed,
                               self.controlConnection === connection else { return }
                         for packet in KoveProtocol.controlHandshakeSequence() { self.send(connection, packet) }
-                        self.onLog("凯越 800X 控制握手完成，已请求开启屏幕导航")
-                        self.sendMirror(active: true)
+                        self.onLog("凯越 800X 控制握手完成")
+                        if self.videoConnection == nil { self.sendMirror(active: true) }
                     }
                 }
             }
-            if !complete { self.receiveControl(connection) }
+            if complete { connection.cancel() } else { self.receiveControl(connection) }
         }
     }
 
     private func acceptHeartbeat(_ connection: NWConnection) {
         heartbeatConnection?.cancel()
         heartbeatConnection = connection
+        heartbeatPending = false
+        lastHeartbeatWrite = nil
         connection.stateUpdateHandler = { [weak self, weak connection] state in
-            guard let self else { return }
+            guard let self, let connection, self.heartbeatConnection === connection else { return }
             switch state {
             case .ready:
-                guard let connection else { return }
                 self.onLog("凯越 800X 独立心跳通道已连接")
                 self.startHeartbeat(connection)
             case .failed, .cancelled:
-                guard let connection, self.heartbeatConnection === connection else { return }
                 self.heartbeatTimer?.cancel()
                 self.heartbeatTimer = nil
                 self.heartbeatConnection = nil
@@ -345,8 +363,18 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 0.2)
         timer.setEventHandler { [weak self, weak connection] in
-            guard let self, let connection, self.heartbeatConnection === connection else { return }
-            self.send(connection, KoveProtocol.tcpHeartbeat)
+            guard let self, let connection, self.heartbeatConnection === connection, !self.heartbeatPending else { return }
+            self.heartbeatPending = true
+            connection.send(content: KoveProtocol.tcpHeartbeat, completion: .contentProcessed { [weak self, weak connection] error in
+                guard let self, let connection, self.heartbeatConnection === connection else { return }
+                self.heartbeatPending = false
+                if let error {
+                    self.onLog("凯越 800X 独立心跳中断：\(error.localizedDescription)")
+                    connection.cancel()
+                } else {
+                    self.lastHeartbeatWrite = ProcessInfo.processInfo.systemUptime
+                }
+            })
         }
         heartbeatTimer = timer
         timer.resume()
@@ -364,20 +392,33 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         condition.broadcast()
         condition.unlock()
         previous?.cancel()
+        videoHeartbeatTimer?.cancel(); videoHeartbeatTimer = nil
+        queue.asyncAfter(deadline: .now() + 5) { [weak self, weak connection] in
+            guard let self, let connection, self.videoConnection === connection else { return }
+            self.condition.lock()
+            let pending = !self.videoReady
+            self.condition.unlock()
+            if pending { self.markVideoDisconnected(connection, reason: "视频握手超时") }
+        }
         connection.stateUpdateHandler = { [weak self, weak connection] state in
-            guard let self else { return }
+            guard let self, let connection, self.videoConnection === connection else { return }
             switch state {
             case .ready:
-                guard let connection else { return }
                 self.onLog("凯越 800X 视频通道已连接：\(self.profile.title) · H.264")
                 let header = KoveProtocol.videoSizeHeader(width: self.profile.width, height: self.profile.height)
                 connection.send(content: header, completion: .contentProcessed { [weak self, weak connection] error in
                     guard let self, let connection, self.videoConnection === connection else { return }
                     if let error {
-                        self.fail(TailingError.channel("发送凯越 800X 视频尺寸头", error))
+                        self.markVideoDisconnected(connection, reason: error.localizedDescription)
                         return
                     }
+                    self.lastVideoWrite = nil
+                    self.mirrorSent = true
+                    self.mirrorRequested = true
+                    self.mirrorAttempts = 0
+                    self.nextMirrorAttempt = 0
                     self.startVideoHeartbeat(connection)
+                    self.watchVideoClose(connection)
                     self.condition.lock()
                     self.videoGeneration &+= 1
                     self.videoReady = true
@@ -395,15 +436,33 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         connection.start(queue: queue)
     }
 
-    private func markVideoDisconnected(_ connection: NWConnection?, reason: String) {
-        if let connection, videoConnection !== connection { return }
+    private func watchVideoClose(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) {
+            [weak self, weak connection] _, _, complete, error in
+            guard let self, let connection, self.videoConnection === connection else { return }
+            if complete || error != nil {
+                self.markVideoDisconnected(connection, reason: error?.localizedDescription ?? "仪表关闭视频")
+            } else {
+                self.watchVideoClose(connection)
+            }
+        }
+    }
+
+    private func markVideoDisconnected(_ connection: NWConnection, reason: String) {
+        guard videoConnection === connection else { return }
         condition.lock()
-        let changed = videoReady
+        videoConnection = nil
         videoReady = false
+        videoWriteSerial &+= 1
+        videoWriteInFlight = false
         condition.broadcast()
         condition.unlock()
         videoHeartbeatTimer?.cancel(); videoHeartbeatTimer = nil
-        if changed { onLog("凯越 800X 视频通道等待重连：\(reason)") }
+        connection.cancel()
+        mirrorSent = false
+        let now = ProcessInfo.processInfo.systemUptime
+        func age(_ value: Double?) -> String { value.map { String(Int((now - $0) * 1000)) } ?? "-" }
+        onLog("凯越 800X 视频通道等待重连：\(reason) · 上次写入间隔(ms) 视频 \(age(lastVideoWrite)) 心跳 \(age(lastHeartbeatWrite)) · BLE \(bleReady)")
     }
 
     private func startVideoHeartbeat(_ connection: NWConnection) {
@@ -420,7 +479,13 @@ final class KoveConnection: NSObject, @unchecked Sendable {
 
     private func send(_ connection: NWConnection, _ data: Data) {
         connection.send(content: data, completion: .contentProcessed { [weak self] error in
-            if let error { self?.onLog("凯越 800X TCP 写入异常：\(error.localizedDescription)") }
+            guard let self, !self.stopping, let error else { return }
+            if self.videoConnection === connection {
+                self.markVideoDisconnected(connection, reason: error.localizedDescription)
+            } else if self.heartbeatConnection === connection || self.controlConnection === connection {
+                connection.cancel()
+                self.onLog("凯越 800X TCP 写入异常：\(error.localizedDescription)")
+            }
         })
     }
 
@@ -455,14 +520,22 @@ final class KoveConnection: NSObject, @unchecked Sendable {
 
     private func sendMirror(active: Bool) {
         if active {
-            guard !stopping, !closed else { return }
+            guard !stopping, !closed, videoConnection == nil else { return }
+            mirrorRequested = true
+            guard readyPorts.count == 3 else { return }
+        } else {
+            guard stopping else { return }
+            mirrorRequested = false
         }
-        mirrorRequested = active
         guard bleReady else {
             if active { onLog("凯越 800X 等待蓝牙握手后开启投屏") }
             return
         }
         guard mirrorSent != active else { return }
+        if active {
+            mirrorAttempts += 1
+            nextMirrorAttempt = ProcessInfo.processInfo.systemUptime + (mirrorAttempts < 3 ? 15 : 30)
+        }
         mirrorSent = active
         for message in KoveProtocol.mirrorMessages(active: active) {
             sendJSON(message, allowDuringStop: !active)
@@ -504,7 +577,10 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         sendJSON(KoveProtocol.bleHeartbeat)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 5, repeating: 5)
-        timer.setEventHandler { [weak self] in self?.sendJSON(KoveProtocol.bleHeartbeat) }
+        timer.setEventHandler { [weak self] in
+            guard let self, !self.writing, self.writeQueue.isEmpty else { return }
+            self.sendJSON(KoveProtocol.bleHeartbeat)
+        }
         bleHeartbeatTimer = timer
         timer.resume()
     }
@@ -517,7 +593,12 @@ final class KoveConnection: NSObject, @unchecked Sendable {
         onLog("凯越 800X BLE 通道已就绪，开始 ThinkerRide 握手")
         for message in KoveProtocol.initialBLEMessages(time: timeFormatter.string(from: Date())) { sendJSON(message) }
         startBLEHeartbeat()
-        if mirrorRequested { sendMirror(active: true) }
+        if videoConnection != nil {
+            mirrorSent = true
+            onLog("凯越 800X 蓝牙已恢复，保留现有投屏")
+        } else if mirrorRequested || controlHandshakeCompleted {
+            sendMirror(active: true)
+        }
     }
 
     private func processIncomingJSON(_ text: String) {
@@ -556,6 +637,7 @@ final class KoveConnection: NSObject, @unchecked Sendable {
 
 extension KoveConnection: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard !closed, !stopping else { return }
         // 排障：把 CoreBluetooth 的原始状态打出来（同一份代码在 1.1.0 能扫到、在我们的包扫不到时，
         // 差别就在这个状态或系统蓝牙授权上，而不是协议）。
         onLog("凯越 800X 蓝牙状态=\(central.state.rawValue)（5=poweredOn 3=unauthorized）")
@@ -624,19 +706,12 @@ extension KoveConnection: CBCentralManagerDelegate {
         writeQueue.removeAll(); writing = false
         bleControlParser = KoveControlParser()
         bleHeartbeatTimer?.cancel(); bleHeartbeatTimer = nil
-        condition.lock()
-        let dropped = videoConnection
-        videoConnection = nil
-        videoReady = false
-        videoWriteSerial &+= 1
-        videoWriteInFlight = false
-        condition.broadcast()
-        condition.unlock()
-        videoHeartbeatTimer?.cancel(); videoHeartbeatTimer = nil
-        dropped?.cancel()
+        // BLE control can time out while the separate Wi-Fi stream is still healthy.
+        // Only a video socket failure or explicit stop should retire that generation.
         guard !closed, !stopping else { return }
         queue.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, !self.closed, !self.stopping else { return }
+            guard let self, !self.closed, !self.stopping, self.peripheral === peripheral,
+                  peripheral.state == .disconnected else { return }
             central.connect(peripheral, options: nil)
             self.startScanning(servicesOnly: true)
         }
@@ -702,11 +777,13 @@ extension KoveConnection: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard self.peripheral === peripheral, characteristic === writeCharacteristic, !closed else { return }
         if let error { onLog("凯越 800X BLE 写入异常：\(error.localizedDescription)") }
         queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.drainWriteQueue() }
     }
 
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        guard self.peripheral === peripheral, !closed else { return }
         if !writing { writing = true; drainWriteQueue() }
     }
 }

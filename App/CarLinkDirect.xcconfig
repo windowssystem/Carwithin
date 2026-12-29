@@ -1,1 +1,2 @@
 #include? "../.local/carlink-direct/output.xcconfig"
+#include? "../.local/carlink-vehicle/output.xcconfig"

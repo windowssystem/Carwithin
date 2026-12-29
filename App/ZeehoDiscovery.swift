@@ -1,5 +1,44 @@
 import Foundation
 
+/// Hints only. Shared EasyConn ports and generic PXC records do not identify a manufacturer.
+enum InstrumentHint: Equatable {
+    case ninebot, tailing, tailing43, zeeho(String?)
+
+    static func named(_ raw: String, brand: String? = nil) -> Self? {
+        let words = raw.uppercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        guard let first = words.first else { return nil }
+        if words.prefix(3).elementsEqual(["TL", "DASH", "V2"]) { return .tailing43 }
+        if ["TAILG", "TAILING", "台铃"].contains(first) { return .tailing }
+        if ["NINEBOT", "九号"].contains(first) { return .ninebot }
+        let isZeeho = first == "ZEEHO" || first == "极核"
+        guard isZeeho || brand == "ZEEHO" else { return nil }
+        let code = (isZeeho ? words.dropFirst().first : first).map(String.init)
+        return .zeeho(code)
+    }
+
+    static func advertised(_ dash: ZeehoDiscoveredDash) -> Self? {
+        let name = named(dash.serviceName)
+        let brand: String? = if case .zeeho = name { "ZEEHO" } else { nil }
+        let model = dash.model.flatMap { named($0, brand: brand) }
+        switch (name, model) {
+        case (nil, _): return model
+        case (_, nil): return name
+        case (.zeeho, .zeeho), (.tailing, .tailing43): return model
+        case (.tailing43, .tailing): return name
+        default: return name == model ? name : nil
+        }
+    }
+
+    /// Check just the known dashboard address on the two stock networks, never a subnet sweep.
+    static func heartbeatTarget(localIP: String) -> (host: String, jpeg: Bool)? {
+        let octets = localIP.split(separator: ".", omittingEmptySubsequences: false)
+        guard octets.count == 4, octets[0] == "192", octets[1] == "168",
+              octets[2] == "1" || octets[2] == "169",
+              let last = Int(octets[3]), (2...254).contains(last) else { return nil }
+        return ("192.168.\(octets[2]).1", octets[2] == "169")
+    }
+}
+
 /// 极核仪表在 Wi-Fi 热点上通过 Bonjour 公告自己的服务名（`_EasyConn._tcp`）。
 /// TXT 记录里带设备标识，用于在多个公告之间挑选仪表。
 struct ZeehoDiscoveredDash: Equatable {
@@ -110,7 +149,7 @@ final class ZeehoDiscovery: NSObject, NetServiceBrowserDelegate, NetServiceDeleg
             port: sender.port,
             md5HUID: txt["md5HUID"] ?? txt["huid"] ?? txt["md5huid"],
             pxcVersion: txt["pxcVersion"] ?? txt["pxcversion"],
-            model: txt["model"] ?? txt["carType"] ?? txt["name"]
+            model: txt["model"] ?? txt["carType"] ?? txt["name"] ?? txt["HUName"]
         )
         if let index = resolved.firstIndex(where: { $0.host == item.host }) {
             resolved[index] = item

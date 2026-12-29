@@ -18,7 +18,7 @@ PYTHON
     "$project_root/Sources/TDSCarKitCore/BMSFamily.swift" \
     "$project_root/Sources/TDSCarKitCore/ANTBMSProtocol.swift" \
     "$project_root/Sources/TDSCarKitCore/ANTBMSCardConfiguration.swift" \
-    "$project_root/Sources/TDSCarKitCore/Localization.swift" \
+    "$project_root/Sources/TDSCarKitCore/ProjectionHealth.swift" "$project_root/Sources/TDSCarKitCore/Localization.swift" \
     "$project_root/Sources/TDSCarKitCore/Binary.swift" \
     "$project_root/Sources/TDSCarKitCore/VideoCodec.swift" \
     "$project_root/Sources/TDSCarKitCore/AnnexB.swift" \

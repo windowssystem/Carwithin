@@ -11,31 +11,32 @@ struct KoveFrameLayout: Equatable, Sendable {
 }
 
 struct Kove800XProfile: Equatable, Sendable {
+    static let travel24 = Kove800XProfile()
+    static let largeIconWidthMM = 125
+
+    // The TFT accepts 600x1024 H.264. Keep the top of its 600x800 window
+    // fixed and let CarPlay lay out the dock above the clipped bottom edge.
     let width = 600
     let height = 1024
+    let viewportWidth = 600
+    private let windowHeight = 800
+    private let dockClearance = 16
+    var viewportTop: Int { (height - windowHeight) / 2 }
+    var viewportHeight: Int { windowHeight - dockClearance }
     let fps = 30
     let bitrate = 600 * 1024 * 3
-    let topPadding: Int
-    let bottomPadding: Int
 
-    init(topPadding: Int = 0, bottomPadding: Int = 0) {
-        self.topPadding = min(300, max(0, topPadding))
-        self.bottomPadding = min(300, max(0, bottomPadding))
-    }
-
-    var sourceHeight: Int { max(320, (height - topPadding - bottomPadding) & ~1) }
     var title: String { "\(width)×\(height)" }
 
     /// Coordinates use Core Image's bottom-left origin.
     func contentLayout(sourceWidth: Int, sourceHeight: Int) -> KoveFrameLayout {
         precondition(sourceWidth > 0 && sourceHeight > 0)
-        let availableHeight = height - topPadding - bottomPadding
-        let scale = min(Double(width) / Double(sourceWidth), Double(availableHeight) / Double(sourceHeight))
+        let scale = min(Double(viewportWidth) / Double(sourceWidth), Double(viewportHeight) / Double(sourceHeight))
         let contentWidth = Double(sourceWidth) * scale
         let contentHeight = Double(sourceHeight) * scale
         return KoveFrameLayout(scale: scale,
                                x: (Double(width) - contentWidth) / 2,
-                               y: Double(bottomPadding) + (Double(availableHeight) - contentHeight) / 2,
+                               y: Double(height - viewportTop - viewportHeight) + (Double(viewportHeight) - contentHeight) / 2,
                                width: contentWidth, height: contentHeight)
     }
 }
@@ -131,15 +132,15 @@ enum KoveProtocol {
         return frames
     }
 
+    // Reconnecting BLE can occur mid-stream. Never include the type 23/21
+    // mirror-off pair in discovery. Those commands belong only to explicit stop.
     static func initialBLEMessages(time: String) -> [String] {
         [
             "{\"msg_id\":27,\"func\":\"PAIR\",\"act\":\"get_pairinfo\"}",
             "{\"msg_id\":13}",
             "{\"msg_id\":25,\"msg_type\":18,\"msg_source\":2,\"language\":2}",
             "{\"msg_id\":11,\"time\":\"\(time)\",\"tag\":-1}",
-            "{\"msg_id\":10,\"item\":2}",
-            "{\"msg_id\":25,\"msg_type\":23,\"msg_source\":2,\"status\":0}",
-            "{\"msg_id\":25,\"msg_type\":21,\"msg_source\":2,\"status\":0}"
+            "{\"msg_id\":10,\"item\":2}"
         ]
     }
 

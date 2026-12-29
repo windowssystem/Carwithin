@@ -1,0 +1,5 @@
+"NSBluetoothAlwaysUsageDescription" = "CarWithin 使用藍牙連接 CarPlay 設備、配對所選九號車輛並開啓儀表導航，以及讀取已選 ANT BMS 的電池狀態。";
+"NSLocalNetworkUsageDescription" = "CarWithin 需要訪問本地網路，以接收 CarPlay 音影片，並在你選擇時把畫面或聲音發送給區域網路接收設備。";
+"NSLocationWhenInUseUsageDescription" = "CarWithin 使用定位權限讀取目前 Wi-Fi 名稱。啟用 GPS 儀表時使用定位計算速度，背景投影時可繼續更新。不會儲存位置座標。";
+"NSMicrophoneUsageDescription" = "CarWithin 需要使用麥克風，將 Siri 和通話語音傳回 iPhone。";
+"NSPhotoLibraryAddUsageDescription" = "僅在你選擇保存收款碼時，將圖片添加到相冊，不讀取相冊內容。";

@@ -38,7 +38,15 @@ methods = '\n'.join(member(s) for s in (
 prefix = '''
 import Foundation
 enum NinebotOutput { enum Mode { case fiveInch, sevenInch, fourThreeInch } }
+enum NativeReceiver { enum ReconnectingInstrument { case ninebot, zeeho62, zeeho, cfmoto, other } }
 final class KoveSettingsFixture {
+    struct Imported {
+        enum Engine { case ninebotFiveV1, ninebotSevenV1, declaredJPEGV1 }
+        let engine: Engine
+        let id: String
+    }
+    let vehiclePresets: [Imported] = []
+    let importedVehicle: Imported? = nil
     final class Field { var text: String?; var selectedSegmentIndex = 0 }
     let defaults: UserDefaults
     init(defaults: UserDefaults) { self.defaults = defaults }
@@ -50,14 +58,17 @@ final class KoveSettingsFixture {
 code = prefix + methods + '\n    func restore() {\n' + restore + '    }\n'
 code += '    func persistSelection() {\n' + save_id + '\n    }\n'
 code += '    func checkBrands() {\n' + brands + '''
+        let instruments = HeadUnitOutput.menuOrder.filter { $0.usesInstrumentWiFi }
+        precondition(instruments.count == 82 && instruments.allSatisfy { $0.recoveryInstrument != nil })
+        precondition(brands.flatMap { $0.1 }.map { $0.rawValue }.sorted() == instruments.map { $0.rawValue }.sorted())
         let kove = brands.filter { $0.1.contains(.kove450RRManIsland2) }
         precondition(kove.count == 1 && kove[0].0 == CWL("凯越") && kove[0].1.contains(.kove450RR)
                      && kove[0].1.contains(.kove800XHard) && !kove[0].1.contains(.koveInstrument))
         precondition(brands.filter { $0.0 == CWL("春风") }.map { $0.1 } ==
-                     [[.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .cfmoto500SR]])
+                     [[.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .cfmoto500SR]])
         precondition(HeadUnitOutput.cfmoto800MTX.title.hasSuffix(CWL("（实验）")))
         precondition(brands.filter { $0.0 == CWL("本田") }.map { $0.1 } ==
-                     [[.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150]])
+                     [[.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150]])
         precondition(brands.filter { $0.0 == CWL("豪爵") }.map { $0.1 } == [[.ufr150vvl]])
         precondition(brands.filter { $0.0 == CWL("台铃") }.map { $0.1 } == [[.tailing, .tailingSeven]])
         precondition(HeadUnitOutput.tailingSeven.title.hasSuffix(CWL("（实验）")))
@@ -91,7 +102,12 @@ code += '    func checkBrands() {\n' + brands + '''
         }
         for (id, expected) in [(55, HeadUnitOutput.benelli552X2024), (56, .benelli552X2024Test2),
                                (57, .benelli552X2025), (58, .benelli552X2026), (59, .zeehoAE3),
-                               (60, .zontes150D), (61, .cfmoto800MTX), (62, .voge250RR)] {
+                               (60, .zontes150D), (61, .cfmoto800MTX), (62, .voge250RR),
+                               (63, .nwt150Pro2025), (64, .cfmoto450MT), (65, .cfmoto450NK), (66, .cfmoto675NK),
+                               (67, .cfmoto800NKAdvanced), (68, .wuyangNWF150), (69, .storr500), (70, .vogeDS625X),
+                               (71, .nwt150Compatible), (72, .wuyangNWZ150), (73, .cfmoto800NK), (74, .symHusky150),
+                               (75, .zontes175V), (76, .symCruisym250), (77, .kymcoH150), (78, .likemoto250),
+                               (79, .niuNX), (80, .cycloneRT250), (81, .qjXiao600), (82, .vogeSR250GT), (83, .qj550ES), (84, .cycloneRC401), (85, .kaiweiT502X)] {
             defaults.set(id, forKey: "headUnitOutputV2")
             restore()
             precondition(outputMode == expected && expected.rawValue == id)
@@ -158,7 +174,7 @@ func verifyKoveSettings() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     KoveSettingsFixture(defaults: defaults).verify()
-    print("PASS settings: IDs 0...62, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
+    print("PASS settings: IDs 0...85, retired ID 27, manual reselection from 28/32/35 to 45, brand menus, independent JPEG/H.264 IP and ports, restart, KOVE EY and Shouqu routes")
 }
 '''
 dest.write_text(code.replace('@objc private', 'private').replace('UserDefaults.standard', 'defaults'))

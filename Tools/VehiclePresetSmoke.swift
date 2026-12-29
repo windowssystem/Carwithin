@@ -4,6 +4,7 @@ import Foundation
 
 @main struct Smoke {
     static func main() async throws {
+        try verifyCanvasNegotiation()
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("state.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let store = VehiclePresetStore(file: file)
@@ -143,6 +144,42 @@ import Foundation
         let remaining = try store.load()
         precondition(remaining.isEmpty)
         print("PASS: exported presets, source canvas compatibility, lossy store upgrade safety, simulated GitHub OTA, digest verification, source pinning, downgrade rejection, schema guard, grouped presets, GitHub URL fallback, declared protocol TCP/UDP loopback, parameterized framing, OTA confirmation, and removal")
+    }
+
+    static func verifyCanvasNegotiation() throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let data = try Data(contentsOf: URL(fileURLWithPath: "Examples/VehiclePresets/example.declared-jpeg.cwprofile"))
+        var json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        func preset(_ mode: String?) throws -> VehiclePreset {
+            json["sourceCanvasMode"] = mode
+            return try VehiclePreset.decode(JSONSerialization.data(withJSONObject: json))
+        }
+        let legacy = try preset(nil)
+        let reply = try legacy.protocolRules!.display(from: [Data([0xA3, 0x11, 3, 32, 1, 224, 10])])
+        let fixed = try preset("fixed")
+        let auto = try preset("automatic")
+        let remembered = try preset("remembered")
+        let original = VehiclePreset.Canvas(width: 960, height: 480)
+        let target = VehiclePreset.Canvas(width: 800, height: 480)
+        for p in [legacy, fixed] {
+            precondition(!p.negotiatesCanvas && p.resolveCanvas(reply, defaults: defaults) == original)
+        }
+        precondition(auto.resolveCanvas(reply, defaults: defaults) == target)
+        precondition(auto.resolveCanvas(nil, defaults: defaults) == original)
+        precondition(auto.resolveCanvas(.init(width: 480, height: 272, fps: 10), defaults: defaults)
+                     == .init(width: 960, height: 544))
+        precondition(remembered.resolveCanvas(reply, defaults: defaults) == target)
+        precondition(remembered.resolveCanvas(nil, defaults: defaults) == target)
+        precondition(remembered.resolveCanvas(.init(width: 1024, height: 600, fps: 25), defaults: defaults)
+                     == .init(width: 1024, height: 600))
+        json["revision"] = 2
+        let newer = try preset("remembered")
+        precondition(newer.initialCanvas(defaults: defaults) == original)
+        VehiclePreset.clearCanvas(remembered.id, defaults: defaults)
+        precondition(remembered.initialCanvas(defaults: defaults) == original)
+        print("PASS source canvas negotiation, legacy default, small screen, replacement and cache isolation")
     }
 
     static func verifyParameterizedFraming() throws {

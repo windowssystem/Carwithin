@@ -34,6 +34,17 @@ for name, expected in manifest['embedded_blocks'].items():
     assert text.count(start) == 1 and text.count(end) == 1
     value = text.split(start, 1)[1].split(end, 1)[0]
     value = ''.join(line[4:] + '\n' for line in value.splitlines())
+    if name == 'connection':
+        # Debug lab sessions must not overwrite the saved address of a real dashboard.
+        # Match the complete guard and its release path before verifying the original hash.
+        save = 'UserDefaults.standard.set(targetIP, forKey: TailingDiscovery.savedAddressKey)'
+        guard = ('        #if DEBUG\n'
+                 '        if InstrumentLab.current == nil { ' + save + ' }\n'
+                 '        #else\n'
+                 '        ' + save + '\n'
+                 '        #endif\n')
+        assert value.count(guard) == 1, 'unexpected legacy dashboard address persistence guard'
+        value = value.replace(guard, '        ' + save + '\n', 1)
     for change in reversed(adapters.get(name, [])):
         assert change['adapted'] in value, (name, 'missing approved dimension/BMS adapter')
         value = value.replace(change['adapted'], change['original'])
@@ -64,6 +75,12 @@ def without_localization(text):
 
 for name in manifest['shared_original_files']:
     shared_text = (root / 'App' / name).read_text(encoding='utf-8')
+    if name == 'TailingSocket.swift':
+        # Only undo the exact shared socket handoff changes introduced by c8d6aa0.
+        handoff = json.loads((originals / 'socket-handoff-adapter.json').read_text(encoding='utf-8'))
+        for change in reversed(handoff):
+            assert shared_text.count(change['adapted']) == 1, 'unexpected socket handoff change'
+            shared_text = shared_text.replace(change['adapted'], change['original'], 1)
     for change in reversed(presentation.get('shared', {}).get(name, [])):
         assert change['adapted'] in shared_text, (name, 'missing presentation adapter')
         shared_text = shared_text.replace(change['adapted'], change['original'])
@@ -78,7 +95,7 @@ cases = re.search(r'private enum HeadUnitOutput: Int \{.*?\bcase ([^\n]+)', sett
 assert [name.strip() for name in cases.split(',')][:12] == [
     'browser', 'carLife', 'airPlay', 'tailing', 'ninebot', 'zeeho', 'ninebotSeven', 'ninebot43', 'zeehoSEPlus', 'zeehoAE2', 'cfmoto5', 'cfmoto62'
 ], 'persisted output IDs changed'
-print('PASS: 6.2 baseline verified after reversing approved AE6 dimension, BMS overlay and reconnect adapters; original negotiation restored with IP-discovery-only changes; raw snapshots and shared socket/identity verified (allowing presentation localization)')
+print('PASS: 6.2 baseline verified after reversing approved AE6 dimension, BMS overlay and reconnect adapters; original negotiation restored with IP-discovery-only changes; raw snapshots and shared socket/identity verified (allowing presentation localization, debug lab and socket handoff adapters)')
 print('PASS: original output IDs 0–11 preserved; new motorcycle profiles appended')
 
 assert [name.strip() for name in cases.split(',')][:27] == [

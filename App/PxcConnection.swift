@@ -9,15 +9,16 @@ import Foundation
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
     enum Variant: Equatable {
-        case standard, standardHeartbeat, storr500, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025
+        case standard, standardHeartbeat, storr500, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025, cfmoto800NK, rc401
 
         var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
         var reverseMediaPorts: (media: UInt16, video: UInt16) { self == .zontes150D ? (10711, 10710) : (10921, 10920) }
-        var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .cfmoto800MTX || self == .storr500 }
+        var usesCfmotoCRCP: Bool { self == .cfmoto800MTX || self == .cfmoto800NK }
+        var skipsEasyConnDiscovery: Bool { self == .rc401 || self == .ns150la || self == .ns150gx25 || self == .nwt150Pro2025 || self == .zontes150D || self == .cfmoto800MTX || self == .storr500 }
         var usesWakeProbe: Bool { self == .ns150la || self == .ns150gx25 }
         var respondsToEveryPull: Bool { self == .ufr150vvl || self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .voge250RR }
-        /// 800MT-X 需要主动保活。赛 600RS 多轮在开流后约 7 秒断线，复用相同的保活流程。
-        var sendsControlHeartbeat: Bool { self == .cfmoto800MTX || self == .qj600RS || self == .standardHeartbeat }
+        /// 800MT-X 和 800NK 小屏需要主动保活。赛 600RS 多轮在开流后约 7 秒断线，复用相同的保活流程。
+        var sendsControlHeartbeat: Bool { usesCfmotoCRCP || self == .qj600RS || self == .standardHeartbeat }
     }
 
     struct MediaSize: Equatable {
@@ -56,6 +57,8 @@ final class PxcConnection: @unchecked Sendable {
         static let probeAck: UInt32 = 0x70000011
 
         static let configCapture: UInt16 = 16
+        /// 仪表触屏事件（cmdType 32），不回应答。
+        static let touch: UInt16 = 32
         static let getVersion: UInt16 = 48
         static let mediaHeartbeat: UInt16 = 64
         static let configExtend: UInt16 = 96
@@ -71,11 +74,25 @@ final class PxcConnection: @unchecked Sendable {
     private var targetIP: String
     private var probePort: UInt16 = Port.probe
     private var discoveryPackage: String?
+    // Session-local only. Keep discovered ports and package names together.
+    struct NegotiatedEndpoint {
+        let localIP: String
+        let address: String
+        let port: UInt16
+        let package: String?
+    }
+    private(set) var negotiatedEndpoint: NegotiatedEndpoint?
     private let packageOverride: String?
     private let discoversEasyConn: Bool
     private let variant: Variant
+    private let ns150gxOutputSize: MediaSize?
     private let acknowledgesChannelAuth: Bool
     private let acknowledgesInstrumentLog: Bool
+    /// 是否向仪表声明 supportScreenTouch 并接收触屏回传。
+    private let instrumentTouchEnabled: Bool
+    /// 归一化触控点回调（0…1），由上层转成 CarPlay HID。
+    var onTouch: (([InstrumentTouchPoint]) -> Void)?
+    private var touchDecoder = InstrumentTouchDecoder(canvasWidth: 1024, canvasHeight: 600)
     private let phone: TailingPhoneInfo
     private let dashboard: String
     private let identityProvider: () throws -> TailingIdentity
@@ -84,6 +101,7 @@ final class PxcConnection: @unchecked Sendable {
 
     private let condition = NSCondition()
     private var resources: [TailingSocket] = []
+    private var rcControls: [TailingSocket] = []
     private var heartbeatTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
     private var closed = false
     private var releasingSockets = false
@@ -121,19 +139,23 @@ final class PxcConnection: @unchecked Sendable {
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          discoversEasyConn: Bool = false,
          variant: Variant = .standard,
+         ns150gxOutputSize: MediaSize? = nil,
          acknowledgesChannelAuth: Bool = false,
          acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
          legacyCaptureSize: (width: Int, height: Int)? = nil,
          heartbeatInterval: TimeInterval = 2.0,
          usesAdvancedEasyConnProfile: Bool = false,
+         instrumentTouchEnabled: Bool = false,
          log: @escaping (String) -> Void) {
         self.heartbeatInterval = heartbeatInterval
         self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
         self.variant = variant
+        self.ns150gxOutputSize = variant == .ns150gx25 ? ns150gxOutputSize : nil
         self.acknowledgesChannelAuth = acknowledgesChannelAuth
         self.acknowledgesInstrumentLog = acknowledgesInstrumentLog
+        self.instrumentTouchEnabled = instrumentTouchEnabled
         self.localIP = localIP
         self.targetIP = targetIP
         self.phone = phone
@@ -182,6 +204,7 @@ final class PxcConnection: @unchecked Sendable {
 
     struct CaptureConfiguration {
         let size: MediaSize
+        let replySize: MediaSize?
         let reportedFPS: UInt32?
         let encoder: UInt32
         let extensionFlag: UInt8?
@@ -190,20 +213,21 @@ final class PxcConnection: @unchecked Sendable {
         var replyPayload: Data {
             var payload = Data()
             payload.appendLE(encoder)
-            payload.appendLE(UInt16(size.width))
-            payload.appendLE(UInt16(size.height))
+            let dimensions = replySize ?? size
+            payload.appendLE(UInt16(dimensions.width))
+            payload.appendLE(UInt16(dimensions.height))
             if !yilian, let extensionFlag { payload.append(extensionFlag) }
             return payload
         }
     }
 
-    static func captureConfiguration(_ body: Data, variant: Variant = .standard) throws -> CaptureConfiguration {
+    static func captureConfiguration(_ body: Data, variant: Variant = .standard, replySize: MediaSize? = nil) throws -> CaptureConfiguration {
         // The fork accepts older short configurations and unspecified FPS (zero).
         // Encoding is a peer protocol field, not a proven 0/2-only enumeration.
         guard body.count >= 4 else { throw TailingError.protocolFailure("仪表媒体配置缺少完整尺寸") }
         let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
         let validBounds: Bool
-        if variant == .cfmoto800MTX {
+        if variant.usesCfmotoCRCP {
             validBounds = (240...1920).contains(width) && (240...1920).contains(height) && width * height <= 1920 * 1080
         } else {
             validBounds = (240...1920).contains(width) && (240...1080).contains(height)
@@ -219,25 +243,25 @@ final class PxcConnection: @unchecked Sendable {
         let requestedExtension = body.count >= 30 ? body[body.startIndex + 29] : 0
         let extensionFlag: UInt8?
         switch variant {
-        case .easyConnLegacy, .standard, .standardHeartbeat, .storr500, .nwt150Pro2025, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX, .voge250RR: extensionFlag = requestedExtension
+        case .easyConnLegacy, .standard, .standardHeartbeat, .storr500, .nwt150Pro2025, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX, .cfmoto800NK, .voge250RR: extensionFlag = requestedExtension
         case .yilianTravel, .zontes150D: extensionFlag = nil
         case .ns150la: extensionFlag = nil
-        case .ns125la: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
+        case .ns125la, .rc401: extensionFlag = requestedExtension == 0 ? nil : requestedExtension
         }
         let yilian = variant == .yilianTravel
         let evenHeight = variant == .voge250RR ? height & ~1 : height + height % 2
-        let size = (yilian || variant == .cfmoto800MTX || variant == .storr500)
+        let size = (yilian || variant.usesCfmotoCRCP || variant == .storr500)
             ? MediaSize(width: width & ~15, height: height & ~15, fps: fps)
             : MediaSize(width: width & ~1, height: evenHeight, fps: fps)
         let replyEncoder: UInt32
         switch variant {
-        case .easyConnLegacy, .standard, .standardHeartbeat, .storr500, .nwt150Pro2025, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX: replyEncoder = encoder == 0 ? 2 : encoder
-        case .ns150la, .ns125la: replyEncoder = 3
+        case .easyConnLegacy, .standard, .standardHeartbeat, .storr500, .nwt150Pro2025, .qj600RS, .ns150gx25, .ufr150vvl, .cfmoto800MTX, .cfmoto800NK: replyEncoder = encoder == 0 ? 2 : encoder
+        case .ns150la, .ns125la, .rc401: replyEncoder = 3
         case .zontes150D: replyEncoder = 2
         case .yilianTravel: replyEncoder = 0
         case .voge250RR: replyEncoder = 2
         }
-        return CaptureConfiguration(size: size, reportedFPS: reportedFPS, encoder: replyEncoder,
+        return CaptureConfiguration(size: size, replySize: variant == .ns150gx25 && width == 800 && height == 350 ? replySize : nil, reportedFPS: reportedFPS, encoder: replyEncoder,
                                     extensionFlag: extensionFlag, yilian: yilian)
     }
 
@@ -245,7 +269,7 @@ final class PxcConnection: @unchecked Sendable {
         try captureConfiguration(body).size
     }
 
-    func start() throws {
+    func start(previous: NegotiatedEndpoint? = nil) throws {
         #if canImport(OpenCfMotoCore)
         if let legacy { try legacy.start(); return }
         #endif
@@ -254,7 +278,13 @@ final class PxcConnection: @unchecked Sendable {
         #endif
         if discoversEasyConn {
             // NS150LA and NS150GX (2025) hotspots use the fixed PXC probe port without mDNS.
-            if !variant.skipsEasyConnDiscovery, let endpoint = EasyConnDiscovery.find(
+            if variant == .standardHeartbeat, let previous, previous.localIP == localIP,
+               !previous.address.isEmpty, targetIP.isEmpty || targetIP == previous.address {
+                targetIP = previous.address
+                probePort = previous.port
+                discoveryPackage = previous.package
+                log("\(dashboard) 优先重连上次协商成功的仪表地址")
+            } else if !variant.skipsEasyConnDiscovery, let endpoint = EasyConnDiscovery.find(
                 expected: targetIP.isEmpty ? nil : targetIP, decodesVogeTXT: variant == .voge250RR),
                 variant != .nwt150Pro2025 || TailingDiscovery.isOnSameSubnet(localIP: localIP, peerIP: endpoint.address) {
                 targetIP = endpoint.address; probePort = endpoint.port; discoveryPackage = endpoint.package
@@ -264,9 +294,9 @@ final class PxcConnection: @unchecked Sendable {
                 log("EasyConn 未发现 mDNS，尝试用户地址/网关的 10930 完整握手；失败不会视为已找到仪表")
             }
             guard !targetIP.isEmpty, targetIP != localIP else { throw TailingError.protocolFailure("未找到仪表地址") }
-        }
-        if variant == .nwt150Pro2025, !TailingDiscovery.isOnSameSubnet(localIP: localIP, peerIP: targetIP) {
-            throw TailingError.protocolFailure(CWL("仪表 IP 不在当前 Wi-Fi 网段，请清空仪表 IP 后重试。"))
+            if variant == .nwt150Pro2025, !TailingDiscovery.isOnSameSubnet(localIP: localIP, peerIP: targetIP) {
+                throw TailingError.protocolFailure(CWL("仪表 IP 不在当前 Wi-Fi 网段，请清空仪表 IP 后重试。"))
+            }
         }
         let loaded = try identityProvider()
         if variant == .ns150la {
@@ -306,12 +336,14 @@ final class PxcConnection: @unchecked Sendable {
             }
         }
         try checkLocked()
+        negotiatedEndpoint = NegotiatedEndpoint(localIP: localIP, address: targetIP, port: probePort, package: discoveryPackage)
         log("\(dashboard) 媒体协商完成，\(negotiated.width)×\(negotiated.height)@\(negotiated.fps)，等待仪表逐帧请求")
     }
 
     private func probe() throws {
         var lastError: Error?
         for attempt in 1...4 {
+            if variant == .nwt150Pro2025, try waitForInstrumentIdentity(until: Date()) { return }
             do {
                 let socket = try TailingSocket.create()
                 defer { socket.close() }
@@ -319,14 +351,22 @@ final class PxcConnection: @unchecked Sendable {
                 try exchangeProbe(on: socket, attempt: attempt)
                 return
             } catch {
+                if variant == .nwt150Pro2025, try waitForInstrumentIdentity(until: Date()) { return }
                 lastError = error
                 log("\(dashboard) 探测仪表\(targetIP):\(Port.probe) 第 \(attempt) 次失败：\(error.localizedDescription)")
                 if let tailing = error as? TailingError, case .system(_, let code) = tailing, code == EPERM {
                     log("系统拒绝访问局域网（EPERM）。请到 iPhone「设置 → 隐私与安全性 → 本地网络」把 CarWithin 打开后重试。")
                 }
-                if attempt < 4 { Thread.sleep(forTimeInterval: 1.2) }
+                if attempt < 4 {
+                    if variant == .nwt150Pro2025 {
+                        if try waitForInstrumentIdentity(until: Date().addingTimeInterval(1.2)) { return }
+                    } else {
+                        Thread.sleep(forTimeInterval: 1.2)
+                    }
+                }
             }
         }
+        if variant == .nwt150Pro2025, try waitForInstrumentIdentity(until: Date()) { return }
         throw lastError ?? TailingError.timeout("探测仪表")
     }
 
@@ -349,7 +389,7 @@ final class PxcConnection: @unchecked Sendable {
     private func wakeNS150LA(until deadline: Date) throws {
         var attempt = 0
         var lastError: Error?
-        while try !waitForNS150LAIdentity(until: Date()), deadline.timeIntervalSinceNow > 0 {
+        while try !waitForInstrumentIdentity(until: Date()), deadline.timeIntervalSinceNow > 0 {
             attempt += 1
             let nextProbe = min(deadline, Date().addingTimeInterval(2))
             do {
@@ -360,21 +400,21 @@ final class PxcConnection: @unchecked Sendable {
                 try exchangeProbe(on: socket, attempt: attempt, deadline: nextProbe)
                 return
             } catch {
-                if try waitForNS150LAIdentity(until: Date()) { return }
+                if try waitForInstrumentIdentity(until: Date()) { return }
                 if let tailing = error as? TailingError, case .system(_, let code) = tailing,
                    code == EPERM || code == EADDRNOTAVAIL { throw error }
                 lastError = error
                 log("\(dashboard) 唤醒探测 \(localIP) → \(targetIP):\(probePort) 第 \(attempt) 次失败：\(error.localizedDescription)")
-                if try waitForNS150LAIdentity(until: nextProbe) { return }
+                if try waitForInstrumentIdentity(until: nextProbe) { return }
             }
         }
-        if try waitForNS150LAIdentity(until: Date()) { return }
+        if try waitForInstrumentIdentity(until: Date()) { return }
         throw lastError ?? TailingError.timeout("唤醒探测 10930")
     }
 
     /// The instrument may connect before its wake response reaches us. Only a completed
     /// identity exchange counts here; the idle 10922 push socket cannot satisfy the wait.
-    private func waitForNS150LAIdentity(until deadline: Date) throws -> Bool {
+    private func waitForInstrumentIdentity(until deadline: Date) throws -> Bool {
         condition.lock()
         defer { condition.unlock() }
         while huid == nil && !closed && failure == nil {
@@ -391,6 +431,13 @@ final class PxcConnection: @unchecked Sendable {
             while true {
                 let socket = try tracked(server.accept(remoteIP: targetIP))
                 log("\(dashboard) ★ 仪表回连 TCP\(port)（来自 \(targetIP)）")
+                if variant == .rc401 && port == Port.control {
+                    let primary = condition.withLock {
+                        rcControls.append(socket)
+                        return rcControls.count == 1
+                    }
+                    if primary { startControlHeartbeat(socket, label: "RC401") }
+                }
                 if port == variant.reverseMediaPorts.video {
                     condition.lock()
                     if video == nil && !closed { video = socket; condition.broadcast() }
@@ -460,7 +507,12 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     private func serve(_ socket: TailingSocket, port: UInt16) {
-        defer { if port == Port.control && variant.sendsControlHeartbeat { stopHeartbeat(for: socket) } }
+        defer {
+            if port == Port.control && (variant.sendsControlHeartbeat || variant == .rc401) {
+                stopHeartbeat(for: socket)
+                if variant == .rc401 { condition.withLock { rcControls.removeAll { $0 === socket } } }
+            }
+        }
         do {
             if port == Port.control {
                 var readingHeader = true
@@ -490,8 +542,9 @@ final class PxcConnection: @unchecked Sendable {
                 condition.unlock()
                 if !current { return }
             }
-            // 已启用保活的档位在活动视频链路收到 EOF 时也需要重连。
-            let failOnClose = (port == variant.reverseMediaPorts.video && (variant.respondsToEveryPull || (variant.sendsControlHeartbeat && isCurrentVideo(socket))))
+            // A closed active pull socket cannot deliver another request. Do not
+            // wait ten seconds for a pull timeout or react to an unused duplicate.
+            let failOnClose = (port == variant.reverseMediaPorts.video && isCurrentVideo(socket))
                 || (port == Port.control && variant.sendsControlHeartbeat && hasHeartbeat(for: socket))
             if let tailing = error as? TailingError, case .closed = tailing,
                !failOnClose || isClosed { return }
@@ -566,10 +619,10 @@ final class PxcConnection: @unchecked Sendable {
                 "time": utc, "currentTime": utc + Int64(zone.secondsFromGMT()) * 1_000,
                 "currentTimeZone": zone.identifier
             ]))
-        case Command.syncTime where variant == .cfmoto800MTX:
+        case Command.syncTime where variant.usesCfmotoCRCP:
             try travelClockReply(socket, request)
         case Command.queryTime where variant == .ns125la || variant == .nwt150Pro2025
-            || variant == .cfmoto800MTX || variant == .voge250RR:
+            || variant.usesCfmotoCRCP || variant == .voge250RR:
             log("\(dashboard) 仪表请求同步时间")
             try reply(socket, request, payload: try Self.queryTimeReply())
         case Command.heartbeat &+ 1 where variant == .voge250RR: break
@@ -581,13 +634,13 @@ final class PxcConnection: @unchecked Sendable {
                 heartbeatTimers[key] != nil && heartbeatAcknowledged.insert(key).inserted
             }
             if first { log("\(dashboard) TCP10922 收到该控制连接的首个保活应答") }
-        case Command.serialResultAck where variant == .cfmoto800MTX:
+        case Command.serialResultAck where variant.usesCfmotoCRCP:
             break
         case Command.phoneCapabilities where variant.usesWakeProbe,
-             Command.queryStatus where variant.usesWakeProbe,
-             Command.queryWeather where variant.usesWakeProbe:
+             Command.queryStatus where variant.usesWakeProbe || variant == .nwt150Pro2025,
+             Command.queryWeather where variant.usesWakeProbe || variant == .nwt150Pro2025:
             try reply(socket, request, payload: Data())
-        case Command.updateNotice where variant.usesWakeProbe || variant == .cfmoto800MTX || variant == .voge250RR:
+        case Command.updateNotice where variant.usesWakeProbe || variant == .nwt150Pro2025 || variant.usesCfmotoCRCP || variant == .voge250RR:
             // Match the instrument's empty acknowledgement without opening an update session.
             try reply(socket, request, payload: Data())
             log("\(dashboard) 收到 0x000104a0，已回复空确认 0x000104a1")
@@ -601,7 +654,13 @@ final class PxcConnection: @unchecked Sendable {
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
-            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel || variant == .cfmoto800MTX), Self.needsGenericAck(request.command) {
+            if packageOverride == "net.easyconn.carman.motofun", request.command == 0x20020 || request.command == 0x20030 {
+                let display: [String: Any] = ["width": phone.width, "height": phone.height, "mode": 2,
+                                              "displayRotation": 0, "enableAccessibility": false, "enableAOAHid": true]
+                try reply(socket, request, payload: TailingProtocol.json(display))
+                return
+            }
+            if (variant == .ns125la || variant == .ns150gx25 || variant == .nwt150Pro2025 || variant == .qj600RS || variant == .yilianTravel || variant.usesCfmotoCRCP), Self.needsGenericAck(request.command) {
                 try reply(socket, request, payload: Data())
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
@@ -672,11 +731,16 @@ final class PxcConnection: @unchecked Sendable {
             "encryptedHUID": signature.base64EncodedString(),
             "bluetoothName": "CarWithin",
             "supportH264IFrame": true,
-            "supportFunction": variant == .cfmoto800MTX ? 128 : (variant == .ns125la ? supportFunction : 0),
+            "supportFunction": variant.usesCfmotoCRCP ? 128 : (variant == .ns125la ? supportFunction : 0),
             "appVersionFingerPrint": variant == .ns125la ? "1.0.0" : "carwithin"
         ]
-        if variant == .cfmoto800MTX { replyObject["supportSyncCorrectTime"] = false }
+        if variant.usesCfmotoCRCP { replyObject["supportSyncCorrectTime"] = false }
         if variant.packageName != nil { replyObject["supportFunctionEx"] = 0 }
+        // 声明支持仪表触屏回传：仅当用户开启开关时追加，键顺序放最后（与 CFDL26 家族一致）。
+        if instrumentTouchEnabled {
+            replyObject["supportScreenTouch"] = true
+            log("\(dashboard) 已向仪表声明 supportScreenTouch（接收触屏回传）")
+        }
         if variant == .zontes150D {
             condition.lock()
             signedMediaIdentity = signature
@@ -754,6 +818,14 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     /// 本田：回完采集配置后，在 10922 P2C 通道推 0x000201D0，车机才切到镜像页开始拉帧。
+    // RC401 opens two 10922 sockets. Either can be the one that handles SWITCH_FRONT.
+    private func showRC401Screen() throws {
+        let channels = condition.withLock { closed ? [] : rcControls }
+        for channel in channels {
+            try channel.write(TailingProtocol.control(Command.switchFront, payload: Data()))
+        }
+    }
+
     private func sendSwitchFront(_ socket: TailingSocket) throws {
         try socket.write(TailingProtocol.control(Command.switchFront, payload: Data()))
         log("\(dashboard) → 已发 0x000201d0 SWITCH_FRONT")
@@ -764,9 +836,7 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     static func controlReplyFrame(to request: TailingProtocol.Control, variant: Variant, payload: Data) throws -> Data {
-        let isNWTReply = variant == .nwt150Pro2025
-            && (request.command == Command.clientInfoAck || request.command == Command.queryTime)
-        let echoesIdentifier = isNWTReply || variant == .ns150gx25 || variant == .zontes150D || variant == .voge250RR
+        let echoesIdentifier = variant == .nwt150Pro2025 || variant == .ns150gx25 || variant == .zontes150D || variant == .voge250RR
         return try TailingProtocol.control(request.command &+ 1,
                                            identifier: echoesIdentifier ? request.identifier : 0, payload: payload)
     }
@@ -787,8 +857,20 @@ final class PxcConnection: @unchecked Sendable {
 
     // MARK: - 媒体面
 
+    /// 把一帧 cmdType 32 触控 body 解码成归一化触点；同步到 condition 保护的可变解码器。
+    private func consumeTouch(_ body: Data) {
+        condition.lock(); defer { condition.unlock() }
+        guard configured, mediaStarted, !closed, failure == nil, !touchDecoder.consume(body).isEmpty else { return }
+        // Queue in wire order, including resets on reconfiguration or disconnect.
+        onTouch?(touchDecoder.heldPoints)
+    }
+
     private func media(_ socket: TailingSocket, port: UInt16, _ request: TailingProtocol.Auxiliary) throws {
         switch request.command {
+        case Command.touch:
+            // 仪表触屏回传：cmdType 32，从不回应。未开启时忽略。
+            guard instrumentTouchEnabled else { return }
+            consumeTouch(request.payload)
         case Command.configCapture:
             let body = request.payload
             log("\(dashboard) 媒体配置 command=16，长度=\(body.count)，原始字节=\(body.prefix(64).map { String(format: "%02x", $0) }.joined())")
@@ -799,16 +881,18 @@ final class PxcConnection: @unchecked Sendable {
                     throw TailingError.protocolFailure("升仕 150D 媒体身份回显不匹配")
                 }
             }
-            let capture = try Self.captureConfiguration(body, variant: variant)
+            let capture = try Self.captureConfiguration(body, variant: variant, replySize: ns150gxOutputSize)
             let size = capture.size
             let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
             let fps = size.fps, encoder = capture.encoder
-            let alignedWidth = size.width, alignedHeight = size.height
+            let alignedWidth = capture.replySize?.width ?? size.width
+            let alignedHeight = capture.replySize?.height ?? size.height
             condition.lock()
-            let changed = configured && (negotiated.width != size.width || negotiated.height != size.height)
+            let changed = configured && (negotiated.width != alignedWidth || negotiated.height != alignedHeight)
             condition.unlock()
             guard !changed else { throw TailingError.protocolFailure("仪表会话内媒体尺寸发生变化，请重新连接") }
             try socket.write(TailingProtocol.auxiliary(Command.configCapture + 1, token: variant == .yilianTravel ? 0 : request.token, payload: capture.replyPayload))
+            if variant == .rc401 { try showRC401Screen() }
             if variant == .ns125la {
                 condition.lock()
                 let target = p2cChannel
@@ -819,6 +903,8 @@ final class PxcConnection: @unchecked Sendable {
             }
             condition.lock()
             negotiated = MediaSize(width: alignedWidth, height: alignedHeight, fps: fps > 0 ? fps : 30)
+            if !touchDecoder.heldPoints.isEmpty { onTouch?([]) }
+            touchDecoder = InstrumentTouchDecoder(canvasWidth: alignedWidth, canvasHeight: alignedHeight)
             configured = true
             condition.broadcast()
             condition.unlock()
@@ -862,6 +948,7 @@ final class PxcConnection: @unchecked Sendable {
             try socket.write(TailingProtocol.auxiliary(Command.dataStart + 1, token: request.token, payload: Data()))
             condition.lock()
             mediaStarted = true; condition.broadcast(); condition.unlock()
+            if variant == .rc401 { try showRC401Screen() }
             log("\(dashboard) 仪表要求开流，已回 113（等待仪表逐帧拉画面）")
         case Command.dataNext:
             condition.lock()
@@ -1003,6 +1090,9 @@ final class PxcConnection: @unchecked Sendable {
             guard let self, let socket else { return }
             do {
                 try socket.write(TailingProtocol.control(Command.heartbeat), timeout: min(5, max(1.5, interval * 2)))
+                if self.variant == .rc401 && self.condition.withLock({ self.mediaStarted }) {
+                    try self.showRC401Screen()
+                }
                 beats += 1
                 if beats == 1 || beats % 30 == 0 { self.log("\(self.dashboard) → \(label) 心跳 #\(beats)") }
             } catch {
@@ -1078,6 +1168,8 @@ final class PxcConnection: @unchecked Sendable {
         while releasingSockets { condition.wait() }
         if closed { condition.unlock(); return }
         closed = true
+        if !touchDecoder.heldPoints.isEmpty { onTouch?([]) }
+        touchDecoder.reset()
         releasingSockets = true
         p2cChannel = nil
         vogeControlSocket = nil

@@ -31,11 +31,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 internal data class AndroidReleaseDetails(
-    val release: AndroidUpdates.Release,
+    val release: AndroidUpdates.Release?,
     val update: AndroidUpdates.Update? = null,
     val automatic: Boolean = false,
     val preview: Boolean = false,
-)
+    val listing: SharedApk? = null,
+) {
+    init { require(release != null || (listing != null && update == null)) }
+}
 
 internal fun androidReleaseDate(value: String): String = runCatching {
     DateTimeFormatter.ofPattern("yyyy年M月d日").withZone(ZoneId.systemDefault()).format(Instant.parse(value))
@@ -45,6 +48,7 @@ internal fun androidReleaseDate(value: String): String = runCatching {
 internal fun AndroidReleaseDetailsScreen(
     detail: AndroidReleaseDetails,
     busy: Boolean,
+    checking: Boolean,
     error: String?,
     close: () -> Unit,
     open: (String) -> Unit,
@@ -54,21 +58,33 @@ internal fun AndroidReleaseDetailsScreen(
 ) {
     val release = detail.release
     val update = detail.update
-    if (detail.automatic && update != null) {
+    val listing = detail.listing
+    val version = update?.version ?: listing?.version
+    val build = update?.build ?: listing?.build
+    val warning = "仅核对了夸克目录中的版本信息，未校验安装包。下载可能需要登录夸克。"
+    if (detail.automatic && version != null) {
         AlertDialog(
             onDismissRequest = snooze,
-            title = { Text("发现新版本 ${update.version}") },
+            title = { Text("发现新版本 $version") },
             text = {
                 Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (detail.preview) Text("界面预览 · 无实际更新", color = MaterialTheme.colorScheme.primary)
-                    ReleaseNotes(update.notes.ifBlank { androidNotes(release).ifBlank { "有新版本可供更新" } })
+                    if (update == null) Text(warning)
+                    else ReleaseNotes(update.notes.ifBlank { androidNotes(update.release).ifBlank { "有新版本可供更新" } })
                 }
             },
             confirmButton = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = if (detail.preview) close else download,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("现在更新") }
+                    Button(onClick = {
+                        when {
+                            detail.preview -> close()
+                            update == null -> open(QuarkListing.LINK)
+                            else -> download()
+                        }
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (update == null) "打开夸克网盘" else "现在更新")
+                    }
                     OutlinedButton(onClick = snooze,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("下次再说") }
                     TextButton(onClick = ignore,
@@ -81,25 +97,30 @@ internal fun AndroidReleaseDetailsScreen(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val summary = update?.notes.orEmpty().trim()
-    val notes = androidNotes(release)
+    val notes = release?.let(::androidNotes).orEmpty()
     val hasFullNotes = summary.isNotBlank() && notes.isNotBlank() && summary != notes
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable(release.tag) { mutableStateOf(false) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(release?.tag) { mutableStateOf(false) }
     val incompatible = update != null && update.minSdk > android.os.Build.VERSION.SDK_INT
     val canInstall = update != null && !incompatible && update.build > BuildConfig.VERSION_CODE
     val status = when {
+        release == null && build != null -> when {
+            build > BuildConfig.VERSION_CODE -> "夸克目录有更高版本"
+            build == BuildConfig.VERSION_CODE -> "与夸克目录版本一致"
+            else -> "当前安装版本较新"
+        }
         update == null -> "历史版本"
         incompatible -> "系统版本不兼容"
         update.build < BuildConfig.VERSION_CODE -> "当前安装版本较新"
         update.build == BuildConfig.VERSION_CODE -> "已是最新发布版本"
         else -> "发现新版本"
     }
-    val size = (update?.size ?: release.apkSize)?.let { Formatter.formatFileSize(context, it) }
+    val size = (update?.size ?: release?.apkSize)?.let { Formatter.formatFileSize(context, it) }
     val action = when {
         canInstall -> "下载并安装"
-        release.hasManifest -> "下载此版本"
+        release?.hasManifest == true -> "下载此版本"
         else -> "在 GitHub 下载"
     }
-    val showDownload = release.hasManifest || release.apkSize != null
+    val showDownload = release != null && (release.hasManifest || release.apkSize != null)
 
     Dialog(onDismissRequest = close, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
@@ -135,16 +156,23 @@ internal fun AndroidReleaseDetailsScreen(
                                 Text(if (detail.preview) "$status · 界面预览" else status,
                                     color = colors.primary, style = MaterialTheme.typography.labelLarge)
                             }
-                            Text(update?.let { "CarWithin ${it.version}" } ?: release.name,
+                            Text(version?.let { "CarWithin $it" } ?: release?.name.orEmpty(),
                                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                update?.let { ReleaseMetadata("发布构建 ${it.build}") }
+                                build?.let { ReleaseMetadata(if (release == null) "夸克目录构建 $it" else "发布构建 $it") }
                                 ReleaseMetadata("当前安装 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）")
-                                androidReleaseDate(release.published).takeIf { it.isNotBlank() }?.let { ReleaseMetadata(it) }
+                                androidReleaseDate(release?.published.orEmpty()).takeIf { it.isNotBlank() }?.let { ReleaseMetadata(it) }
                                 if (incompatible) update?.let { ReleaseMetadata("需要 Android API ${it.minSdk} 或更新版本") }
                             }
                         }
-                        ReleaseNotes(summary.ifBlank { notes })
+                        if (release == null) {
+                            Text("版本来源：夸克网盘", color = colors.primary)
+                            if (checking) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text("正在获取完整更新说明…")
+                            } else Text("暂时无法获取 GitHub 更新说明。")
+                            ReleaseMetadata(warning)
+                        } else ReleaseNotes(summary.ifBlank { notes })
                         if (hasFullNotes) {
                             Column {
                                 Row(
@@ -164,11 +192,11 @@ internal fun AndroidReleaseDetailsScreen(
                                 }
                             }
                         }
-                        TextButton(onClick = { open(release.url) }, enabled = !detail.preview, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        if (release != null) TextButton(onClick = { open(release.url) }, enabled = !detail.preview, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text("在 GitHub 查看", style = MaterialTheme.typography.bodyLarge)
                         }
                     }
-                    if (showDownload || !error.isNullOrBlank()) {
+                    if (showDownload || listing != null || !error.isNullOrBlank()) {
                         HorizontalDivider(color = colors.outlineVariant)
                         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,6 +215,16 @@ internal fun AndroidReleaseDetailsScreen(
                                     incompatible -> ReleaseMetadata("当前系统无法安装，可保存或分享 APK。")
                                     canInstall -> ReleaseMetadata("下载并校验后，由 Android 确认安装。")
                                     !release.hasManifest -> ReleaseMetadata("此版本的安装包由 GitHub 提供。")
+                                }
+                            }
+                            if (listing != null) {
+                                val button = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                if (release == null) {
+                                    Button(onClick = { open(QuarkListing.LINK) }, modifier = button) { Text("打开夸克网盘") }
+                                } else {
+                                    OutlinedButton(onClick = { open(QuarkListing.LINK) }, modifier = button) {
+                                        Text("夸克备用下载（可能需要登录）")
+                                    }
                                 }
                             }
                         }

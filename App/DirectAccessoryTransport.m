@@ -10,11 +10,12 @@
 @end
 
 @implementation DirectAccessoryTransport
-static BOOL Failed(NSError **error, NSString *message) {
-    if (error) *error = [NSError errorWithDomain:@"TDSCarKit.DirectTransport" code:1
+static BOOL TransportFailure(NSError **error, NSInteger code, NSString *message) {
+    if (error) *error = [NSError errorWithDomain:@"TDSCarKit.DirectTransport" code:code
                                       userInfo:@{NSLocalizedDescriptionKey:message}];
     return NO;
 }
+static BOOL Failed(NSError **error, NSString *message) { return TransportFailure(error, 1, message); }
 static BOOL HasMethod(id object, NSString *name, NSUInteger arguments) {
     SEL selector = NSSelectorFromString(name);
     return [object respondsToSelector:selector] &&
@@ -49,7 +50,7 @@ static BOOL HasMethod(id object, NSString *name, NSUInteger arguments) {
         if (!connection) connection = ((id (*)(id, SEL, NSUInteger, id))objc_msgSend)(self.client, NSSelectorFromString(create), 1, identifier);
         if (![connection isKindOfClass:NSString.class]) {
             [self stop];
-            return Failed(error, @"CoreAccessories refused the connection. This signed app may lack access to the private transport.");
+            return TransportFailure(error, 2, @"CoreAccessories refused the connection. This signed app may lack access to the private transport.");
         }
         self.connection = connection;
         self.generation = NSUUID.UUID;
@@ -68,7 +69,7 @@ static BOOL HasMethod(id object, NSString *name, NSUInteger arguments) {
             self.client, NSSelectorFromString(endpoint), transportType, 4, nil, handler, self.connection, YES);
         if (![result isKindOfClass:NSString.class]) {
             [self stop];
-            return Failed(error, @"CoreAccessories refused to publish an iAP2 endpoint.");
+            return TransportFailure(error, 3, @"CoreAccessories refused to publish an iAP2 endpoint.");
         }
         self.endpoint = result;
         return YES;

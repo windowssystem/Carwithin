@@ -11,7 +11,11 @@ final class ThinkerRideConnection: @unchecked Sendable {
     private var video: TailingSocket?
     private var paired = false
     private var timers: [DispatchSourceTimer] = []
-    private let ble = ThinkerRideBLE()
+    #if DEBUG
+    private let ble: ThinkerRideBLE? = InstrumentLab.current == nil ? ThinkerRideBLE() : nil
+    #else
+    private let ble: ThinkerRideBLE? = ThinkerRideBLE()
+    #endif
     private let profile: MotorcycleProfile
     private let log: (String) -> Void
     init(profile: MotorcycleProfile, log: @escaping (String) -> Void) { self.profile = profile; self.log = log }
@@ -24,7 +28,13 @@ final class ThinkerRideConnection: @unchecked Sendable {
         do {
             // All listeners must be ready before BLE mirror-start makes the dash dial in.
             for port: UInt16 in [17818, 15457, 15456] {
-                let listener = try track(TailingSocket.listening(localIP: local, port: port))
+                let listener = try track(TailingSocket.listeningAfterHandoff(localIP: local, port: port) { delay in
+                    if delay == 0.25 { log("ThinkerRide 等待释放 TCP\(port)，将重试监听") }
+                    condition.lock(); defer { condition.unlock() }
+                    try checkLocked()
+                    _ = condition.wait(until: Date().addingTimeInterval(delay))
+                    try checkLocked()
+                })
                 DispatchQueue.global(qos: .userInitiated).async { [self] in
                     do {
                         let socket = try track(listener.accept(remoteIP: target))
@@ -40,7 +50,14 @@ final class ThinkerRideConnection: @unchecked Sendable {
                     } catch { fail(error) }
                 }
             }
-            ble.connect(id: device, byteCat: profile.byteCatBLE, ready: { [weak self] in
+            #if DEBUG
+            if let lab = InstrumentLab.current {
+                guard lab.host == target, device == lab.mockPeripheralID else { throw TailingError.closed }
+                condition.lock(); paired = true; condition.unlock()
+                log("局域网仪表测试 · 模拟 ThinkerRide 蓝牙就绪，仅验证视频回连")
+            }
+            #endif
+            ble?.connect(id: device, byteCat: profile.byteCatBLE, ready: { [weak self] in
                 guard let self else { return }
                 self.condition.lock(); self.paired = true; self.condition.broadcast(); self.condition.unlock()
                 self.log("ThinkerRide 蓝牙已确认配对并请求投屏")
@@ -105,8 +122,12 @@ final class ThinkerRideConnection: @unchecked Sendable {
     func close() {
         condition.lock()
         guard !closed else { condition.unlock(); return }
-        closed = true; let sockets = resources; resources.removeAll(); video = nil
+        closed = true; let sockets = resources; resources.removeAll()
+        let previousVideo = video; video = nil
         let activeTimers = timers; timers.removeAll(); condition.broadcast(); condition.unlock()
-        activeTimers.forEach { $0.cancel() }; sockets.forEach { $0.close() }; ble.stop()
+        activeTimers.forEach { $0.cancel() }
+        previousVideo?.discardVideoAndClose()
+        sockets.filter { $0 !== previousVideo }.forEach { $0.close() }
+        ble?.stop()
     }
 }

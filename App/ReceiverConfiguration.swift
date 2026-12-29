@@ -18,6 +18,7 @@ struct ReceiverConfiguration {
     var browserAudio = false
     var externalMapEnabled = false
     var usesLocalIOS16Compatibility = false
+    var retriesLocalSourceAfterWiFiChange = false
     var airPlayStreamID: UUID?
     var rightHandDrive = false
     var videoOutputPort: UInt16?
@@ -64,6 +65,8 @@ struct ReceiverConfiguration {
     var zxmotoPort: UInt16 = 11111
     var tailingPhoneInfo: TailingPhoneInfo?
     var carLinkHeadUnitAddress: String?
+    // Only a fresh BLE handoff selects the factory head-unit transport.
+    var carLinkVehiclePort: UInt16?
 
     static func validCarLinkAddress(_ address: String) -> Bool {
         var parsed = in_addr()
@@ -78,8 +81,17 @@ struct ReceiverConfiguration {
     var widthPhysicalMM = CarPlayInfo.defaultWidthPhysicalMM
     /// Where CarPlay draws inside the width×height frame; the rest stays black.
     var viewArea = DisplayViewArea.full
+    var projectionStyle = ProjectionStyle.carPlay
+    var dashboardDivisor = 3
+    var dashboardLayout: DashboardLayout {
+        let r = viewArea.rect(width: width, height: height)
+        return DashboardLayout(area: CGRect(x: r.x, y: r.y, width: r.width, height: r.height),
+                               style: projectionStyle, divisor: dashboardDivisor)
+    }
     var browserPerformance: BrowserPerformance = .auto
     var showTouches = false
+    /// 仪表触屏回传触控到 CarPlay（PXC 媒体通道 cmdType 32）。
+    var instrumentTouchEnabled = false
     /// Square PNG (≤ 192 px) for the car button on the CarPlay home screen; nil hides it.
     var oemIconPNG: Data?
     var oemIconLabel = "CarWithin"
@@ -132,7 +144,7 @@ struct ReceiverConfiguration {
         localIPv4Addresses(interface: "en0").first
     }
 
-    static func localIPv4Addresses(interface: String? = nil) -> [String] {
+    static func localIPv4Addresses(interface: String? = nil, includeLinkLocal: Bool = false) -> [String] {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0 else { return [] }
         defer { freeifaddrs(first) }
@@ -148,7 +160,7 @@ struct ReceiverConfiguration {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             if getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
                 let value = String(cString: host)
-                if interface != nil && (value.hasPrefix("169.254.") || value.hasPrefix("0.")) { continue }
+                if interface != nil && ((!includeLinkLocal && value.hasPrefix("169.254.")) || value.hasPrefix("0.")) { continue }
                 if name == "en0" { result.insert(value, at: 0) }
                 else { result.append(value) }
             }

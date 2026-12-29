@@ -145,3 +145,18 @@ enum TailingError: LocalizedError {
         }
     }
 }
+
+// A deliberate rejection, incompatible payload or denied local-network
+// permission must not turn into a retry loop.
+extension TailingError {
+    var isTransportInterruption: Bool {
+        switch self {
+        case .closed, .timeout: return true
+        case .system(_, let code):
+            return [EPIPE, ECONNRESET, ECONNABORTED, ECONNREFUSED, ENOTCONN, ETIMEDOUT,
+                    EHOSTDOWN, EHOSTUNREACH, ENETDOWN, ENETUNREACH, EADDRNOTAVAIL].contains(code)
+        case .channel(_, let cause): return (cause as? TailingError)?.isTransportInterruption == true
+        case .protocolFailure: return false
+        }
+    }
+}

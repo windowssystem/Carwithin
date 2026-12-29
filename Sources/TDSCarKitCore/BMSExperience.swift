@@ -16,11 +16,18 @@ struct BMSReconnectPolicy {
         pendingScan = family == .luxing ? id : nil
     }
 
-    mutating func action(id: UUID, family: BMSFamily, disconnectAge: TimeInterval?) -> Action {
+    mutating func action(id: UUID, family: BMSFamily, disconnectAge: TimeInterval?,
+                         background: Bool = false, knownPeripheral: Bool = false) -> Action {
         if id != pendingScan || family != .luxing { pendingScan = nil }
-        if let age = disconnectAge, age < 3 || (family != .ant && family != .luxing) {
+        // A cancellation callback can be delayed or lost across suspension. Keep the
+        // shorter existing ANT/LuXing delay and bound all other GATT waits too.
+        let limit: TimeInterval = family == .ant || family == .luxing ? 3 : 8
+        if let age = disconnectAge, age < limit {
             return .waitForDisconnect
         }
+        // In the background a known module may not advertise its service UUID.
+        // Never bypass discovery unless CoreBluetooth can supply the selected device.
+        if background && knownPeripheral { pendingScan = nil }
         return pendingScan == id ? .rescan : .connect
     }
 
@@ -29,6 +36,48 @@ struct BMSReconnectPolicy {
         guard family == .luxing, pendingScan == id else { return false }
         pendingScan = nil
         return true
+    }
+}
+
+/// A main-loop pause is not evidence that an established GATT link failed.
+/// Grant one response window per outage, without changing the age of any sample.
+struct BMSLinkWatchdog {
+    private var lastTick: TimeInterval?
+    private var graceUntil: TimeInterval?
+    private(set) var pendingBackgroundConnect = false
+
+    mutating func connected(now: TimeInterval) {
+        pendingBackgroundConnect = false
+        lastTick = now
+        graceUntil = nil
+    }
+
+    mutating func beginConnect(background: Bool) {
+        self = Self()
+        pendingBackgroundConnect = background
+    }
+
+    mutating func foregrounded() { pendingBackgroundConnect = false }
+
+    mutating func tick(now: TimeInterval, lastValid: TimeInterval?) -> Bool {
+        defer { lastTick = now }
+        guard let lastValid else { return false }
+        if let lastTick, now - lastTick >= 3, now - lastValid >= 3, graceUntil == nil {
+            graceUntil = now + 4
+            return true
+        }
+        return false
+    }
+
+    func waitingForResponse(now: TimeInterval) -> Bool {
+        guard let graceUntil else { return false }
+        return now < graceUntil
+    }
+
+    func connectionTimedOut(now: TimeInterval, started: TimeInterval, connecting: Bool) -> Bool {
+        // Leave a background request with CoreBluetooth while the module is out of range.
+        if pendingBackgroundConnect && connecting { return false }
+        return now - started > 15
     }
 }
 

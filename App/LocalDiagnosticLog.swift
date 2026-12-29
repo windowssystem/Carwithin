@@ -30,12 +30,28 @@ enum LocalDiagnosticLog {
         store.readPreview(of: fileURL, completion: completion)
     }
 
-    static func export(_ completion: @escaping (URL?) -> Void) {
-        store.exportForSharing(completion: completion)
+    // Hardware identifier only. The user's device name and serial number are private.
+    static let environment: String = {
+        var system = utsname()
+        uname(&system)
+        let hardware = withUnsafeBytes(of: &system.machine) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let platform = hardware.hasPrefix("iPad") ? "iPadOS" : "iOS"
+        return "CarWithin \(version)（构建 \(build)） · 设备型号 \(hardware) · \(platform) \(ProcessInfo.processInfo.operatingSystemVersionString)"
+    }()
+    static var header: String {
+        "===== 导出时的设备信息 =====\n" + environment + "\n" + ISO8601DateFormatter().string(from: Date()) + "\n\n"
+    }
+
+    static func export(only file: URL? = nil, completion: @escaping (URL?) -> Void) {
+        store.exportForSharing(only: file, header: header, completion: completion)
     }
 
     static func exportTransientLines(_ lines: [String], completion: @escaping (URL?) -> Void) {
-        store.exportTransientLines(lines, completion: completion)
+        store.exportTransientLines(lines, header: header, completion: completion)
     }
 
     static func clear(_ completion: (() -> Void)? = nil) {

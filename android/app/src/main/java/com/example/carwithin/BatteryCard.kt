@@ -52,6 +52,7 @@ internal data class BatteryCardConfig(
     val loss: Int = 2,
     val anchorX: Float? = null,
     val anchorY: Float? = null,
+    val vertical: Boolean = false,
 ) {
     fun fieldsFor(reading: BmsReading) =
         if (automatic) BatteryField.entries.take(6).filter { it.available(reading) }.ifEmpty { fields } else fields
@@ -78,6 +79,7 @@ internal class BatteryCard(context: Context, private val render: (BatteryCardFra
         fields = prefs.getString("fields", null)?.split(',')?.mapNotNull { id ->
             BatteryField.entries.firstOrNull { it.name == id }
         }?.distinct()?.takeIf { it.isNotEmpty() } ?: BatteryField.entries.take(6),
+        vertical = prefs.getBoolean("vertical", false),
         prominent = prefs.getBoolean("prominent", false), size = prefs.getInt("size", 1).coerceIn(0, 2),
         position = prefs.getInt("position", 0).coerceIn(0, 3), background = prefs.getInt("background", 1).coerceIn(0, 2),
         loss = prefs.getInt("loss", 2).coerceIn(0, 2),
@@ -90,6 +92,7 @@ internal class BatteryCard(context: Context, private val render: (BatteryCardFra
 
     fun update(config: BatteryCardConfig) {
         prefs.edit().putBoolean("enabled", config.enabled).putBoolean("automatic", config.automatic)
+            .putBoolean("vertical", config.vertical)
             .putString("fields", config.fields.joinToString(",") { it.name }).putBoolean("prominent", config.prominent)
             .putInt("size", config.size).putInt("position", config.position).putInt("background", config.background)
             .putInt("loss", config.loss).putFloat("x", config.anchorX ?: -1f).putFloat("y", config.anchorY ?: -1f).apply()
@@ -152,7 +155,9 @@ internal fun drawBatteryCard(canvas: Canvas, paint: Paint, frame: BatteryCardFra
         val fields = cfg.fieldsFor(r)
         val name = frame.name ?: "BMS"
         val title = if (r.hasAlarm) "$name · 告警" else name
-        if (cfg.prominent) {
+        if (cfg.vertical) {
+            lines = listOf(title to 0.85f) + fields.map { (it.title + "  " + it.value(r)) to 1f }
+        } else if (cfg.prominent) {
             lines = listOf(title to 0.85f, fields.first().value(r) to 1.9f) +
                 fields.drop(1).chunked(2).map { row ->
                     row.joinToString("   ") { "${it.title} ${it.value(r)}" } to 0.9f

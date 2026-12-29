@@ -376,7 +376,12 @@ struct TailingTests {
         let stableIdentity = try TailingIdentity.generate()
         print("Testing NS150GX")
         try ns150gx25Session(identity: stableIdentity)
-        try cfmoto800MTXSession(identity: stableIdentity)
+        print("Testing NWT150 Pro")
+        try nwt150Pro2025Session(identity: stableIdentity)
+        try nwt150Pro2025Session(identity: stableIdentity, touch: true)
+        try nwt150Pro2025EarlyReverseConnectSession(identity: stableIdentity)
+        try cfmotoCRCPSession(identity: stableIdentity, variant: .cfmoto800MTX)
+        try cfmotoCRCPSession(identity: stableIdentity, variant: .cfmoto800NK)
         for variant in [PxcConnection.Variant.qj600RS, .standardHeartbeat, .ufr150vvl, .ns125la] {
             print("Testing PXC \(variant)")
             try pxcPullSession(identity: stableIdentity, variant: variant)
@@ -390,6 +395,7 @@ struct TailingTests {
         try frames()
         try identity()
         try socketCancellation()
+        try listenerHandoff()
         try simulatedInstrument(identity: stableIdentity, idleControlFrames: 11)
         try simulatedInstrument(identity: stableIdentity)
         try simulatedInstrument(identity: stableIdentity, profile: .zeeho62)
@@ -480,6 +486,35 @@ struct TailingTests {
         let paddingLength = 256 - message.count - 3
         let expected = Data([0, 1]) + Data(repeating: 0xff, count: paddingLength) + Data([0]) + message
         try expect(recovered == expected, "必须为00 01 FF...00 HUID，不能做摘要或无填充")
+    }
+
+    private static func listenerHandoff() throws {
+        let ip = "127.0.0.1"
+        let owner = try TailingSocket.listening(localIP: ip, port: 0)
+        let port = try owner.localPort
+        var retries = 0
+        let next = try TailingSocket.listeningAfterHandoff(localIP: ip, port: port) { delay in
+            retries += 1
+            try expect(retries == 1 && delay == 0.25, "第一次端口占用重试")
+            owner.close()
+        }
+        defer { next.close() }
+        try expect(retries == 1 && (try next.localPort) == port, "旧监听释放后重新绑定")
+        do {
+            _ = try TailingSocket.listeningAfterHandoff(localIP: ip, port: port) { _ in throw TailingError.closed }
+            throw TestError.failed("取消重试不应建立监听")
+        } catch TailingError.closed {}
+
+        // Match a dash that keeps its end open while the app stops streaming.
+        let client = try TailingSocket.create()
+        defer { client.close() }
+        try client.connect(localIP: ip, remoteIP: ip, port: port)
+        let stream = try next.accept(remoteIP: ip)
+        next.close()
+        try stream.write(Data(repeating: 7, count: 1024))
+        stream.discardVideoAndClose()
+        let rebound = try TailingSocket.listening(localIP: ip, port: port)
+        rebound.close()
     }
 
     private static func socketCancellation() throws {

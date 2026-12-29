@@ -375,7 +375,8 @@ final class LinkMemoryNetwork: NetworkProvider, @unchecked Sendable {
     }
 
     /// The dash connects back to the phone's listener on `port`.
-    func dial(port: UInt16, fromHost host: String = "192.168.0.1") throws -> LinkMemoryStream {
+    func dial(port: UInt16, fromHost host: String = "192.168.0.1",
+              wrapPhoneStream: (LinkMemoryStream) -> any ByteStream = { $0 }) throws -> LinkMemoryStream {
         lock.lock()
         let l = listeners[port]
         nextEphemeral &+= 1
@@ -383,7 +384,51 @@ final class LinkMemoryNetwork: NetworkProvider, @unchecked Sendable {
         lock.unlock()
         guard let l, !l.isClosed else { throw TransportError.failed("connection refused :\(port)") }
         let (phoneSide, dashSide) = LinkMemoryStream.pair(aHost: phoneHost, aPort: port, bHost: host, bPort: remotePort)
-        guard l.enqueue(phoneSide) else { throw TransportError.failed("connection refused :\(port)") }
+        guard l.enqueue(wrapPhoneStream(phoneSide)) else { throw TransportError.failed("connection refused :\(port)") }
         return dashSide
+    }
+}
+
+/// Injects a half-open write failure or a stop immediately after a completed read.
+/// The peer remains open: cleanup must come from the session, not a fake EOF.
+final class LinkFaultStream: ByteStream, @unchecked Sendable {
+    let base: LinkMemoryStream
+    let failWrites: Bool
+    let afterRead: @Sendable () -> Void
+    let writes = Locked(0)
+    let closes = Locked(0)
+
+    init(_ base: LinkMemoryStream, failWrites: Bool = false,
+         afterRead: @escaping @Sendable () -> Void = {}) {
+        self.base = base
+        self.failWrites = failWrites
+        self.afterRead = afterRead
+    }
+
+    var remoteEndpoint: String { base.remoteEndpoint }
+    var remoteHost: String? { base.remoteHost }
+    var localPort: UInt16 { base.localPort }
+
+    func read(exactly count: Int) async throws -> Data {
+        let bytes = try await base.read(exactly: count)
+        afterRead()
+        return bytes
+    }
+
+    func readSome(maxCount: Int) async throws -> Data {
+        let bytes = try await base.readSome(maxCount: maxCount)
+        afterRead()
+        return bytes
+    }
+
+    func write(_ data: Data) async throws {
+        writes.withLock { $0 += 1 }
+        if failWrites { throw TransportError.failed("injected half-open write failure") }
+        try await base.write(data)
+    }
+
+    func close() {
+        base.close()
+        closes.withLock { $0 += 1 }
     }
 }

@@ -44,6 +44,21 @@ final class TailingSocket: @unchecked Sendable {
         } catch { socket.close(); throw error }
     }
 
+    // ThinkerRide shares inbound ports with the 24-year Kove output. A previous
+    // Network.framework socket can outlive its listener. Never share a live port.
+    static func listeningAfterHandoff(localIP: String, port: UInt16,
+                                       wait: (TimeInterval) throws -> Void) throws -> TailingSocket {
+        var delay = 0.25
+        let deadline = now + 65
+        while true {
+            do { return try listening(localIP: localIP, port: port) }
+            catch TailingError.system(_, EADDRINUSE) where now + delay <= deadline {
+                try wait(delay)
+                delay = min(delay * 2, 3)
+            }
+        }
+    }
+
     func listen(localIP: String, port: UInt16) throws {
         let fd = try duplicate()
         defer { release(fd) }
@@ -212,13 +227,24 @@ final class TailingSocket: @unchecked Sendable {
         }
     }
 
-    func close() {
+    func close() { close(discardVideo: false) }
+
+    /// Only for a superseded live video stream. Do not flush queued pictures
+    /// after stop or leave a closing stream on a shared instrument port.
+    func discardVideoAndClose() { close(discardVideo: true) }
+
+    private func close(discardVideo: Bool) {
         lock.lock()
         let fd = descriptor
         descriptor = -1
         lock.unlock()
         if fd >= 0 {
-            _ = Darwin.shutdown(fd, SHUT_RDWR)
+            if discardVideo {
+                var abort = linger(l_onoff: 1, l_linger: 0)
+                _ = setsockopt(fd, SOL_SOCKET, SO_LINGER, &abort, socklen_t(MemoryLayout<linger>.size))
+            } else {
+                _ = Darwin.shutdown(fd, SHUT_RDWR)
+            }
             Darwin.close(fd)
         }
         // poll 最多50ms检查关闭状态；返回前释放所有dup，才能可靠地立即重绑端口。

@@ -30,6 +30,8 @@ struct VehiclePreset: Codable, Equatable, Identifiable {
     let videoPort: UInt16?
     let updateRepository: String?
     let sourceCanvas: Canvas?
+    enum CanvasMode: String, Codable { case fixed, automatic, remembered }
+    let sourceCanvasMode: CanvasMode?
     let experimental: Bool?
     let protocolRules: DeclaredJPEGProtocol?
 
@@ -41,6 +43,43 @@ struct VehiclePreset: Codable, Equatable, Identifiable {
     }
 
     var declaredSourceCanvas: Canvas { sourceCanvas ?? Canvas(width: 800, height: 480) }
+
+    var negotiatesCanvas: Bool {
+        engine == .declaredJPEGV1 && protocolRules?.displayReply != nil &&
+            (sourceCanvasMode == .automatic || sourceCanvasMode == .remembered)
+    }
+
+    private struct SavedCanvas: Codable {
+        let revision: Int
+        let canvas: Canvas
+    }
+
+    static func clearCanvas(_ id: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: "vehicleCanvas-" + id)
+    }
+
+    func initialCanvas(defaults: UserDefaults = .standard) -> Canvas {
+        guard negotiatesCanvas, sourceCanvasMode == .remembered,
+              let data = defaults.data(forKey: "vehicleCanvas-" + id),
+              let saved = try? JSONDecoder().decode(SavedCanvas.self, from: data),
+              saved.revision == revision, saved.canvas.isSupported else { return declaredSourceCanvas }
+        return saved.canvas
+    }
+
+    func resolveCanvas(_ display: DeclaredJPEGProtocol.Display?, defaults: UserDefaults = .standard) -> Canvas {
+        guard negotiatesCanvas, let display, display.isSupported else { return initialCanvas(defaults: defaults) }
+        // Scale small screens uniformly, e.g. 480×272 -> 960×544.
+        let scale = min(display.width, display.height) < 320 ? 2 : 1
+        let canvas = Canvas(width: (display.width * scale + 1) / 2 * 2,
+                            height: (display.height * scale + 1) / 2 * 2)
+        guard canvas.isSupported, protocolRules?.passthroughH264 != true ||
+                (canvas.width == display.width && canvas.height == display.height) else { return declaredSourceCanvas }
+        if sourceCanvasMode == .remembered,
+           let data = try? JSONEncoder().encode(SavedCanvas(revision: revision, canvas: canvas)) {
+            defaults.set(data, forKey: "vehicleCanvas-" + id)
+        }
+        return canvas
+    }
 
     static let maximumBytes = 32 * 1024
 

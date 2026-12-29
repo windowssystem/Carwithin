@@ -20,10 +20,44 @@ final class NinebotOutput {
 
     /// Use the same source port, packet and reply parser as a running session.
     static func verifyInstrument(localIP: String, targetIP: String, mode: Mode) -> Bool {
-        do {
+        probe(localIP: localIP, targetIP: targetIP, mode: mode, requireExactMode: true) != nil
+    }
+
+    /// Discovery borrows the projection port. Cancel must release it before a manual start.
+    final class DiscoveryProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var socket: NinebotUDPSocket?
+        private var cancelled = false
+
+        func open(localIP: String, targetIP: String) throws -> NinebotUDPSocket {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !cancelled, socket == nil else { throw NinebotSocketError.closed }
             let port = NinebotH264Packetizer.controlPort
-            let socket = try NinebotUDPSocket(localIP: localIP, localPort: port, remoteIP: targetIP, remotePort: port)
-            defer { socket.close() }
+            let value = try NinebotUDPSocket(localIP: localIP, localPort: port, remoteIP: targetIP, remotePort: port)
+            socket = value
+            return value
+        }
+
+        func cancel() {
+            lock.lock()
+            defer { lock.unlock() }
+            cancelled = true
+            socket?.close()
+            socket = nil
+        }
+    }
+
+    /// The 5 and 7 inch units take the same request. Only the latter includes a conversation ID.
+    static func identifyInstrument(localIP: String, targetIP: String, jpeg: Bool, discovery: DiscoveryProbe = DiscoveryProbe()) -> Mode? {
+        probe(localIP: localIP, targetIP: targetIP, mode: jpeg ? .fourThreeInch : .fiveInch, requireExactMode: false, discovery: discovery)
+    }
+
+    private static func probe(localIP: String, targetIP: String, mode: Mode, requireExactMode: Bool,
+                              discovery: DiscoveryProbe = DiscoveryProbe()) -> Mode? {
+        do {
+            let socket = try discovery.open(localIP: localIP, targetIP: targetIP)
+            defer { discovery.cancel() }
             let counter = UInt32.random(in: 1...UInt32.max)
             let packet = mode == .fourThreeInch ? NinebotJPEGPacketizer.heartbeat(counter: counter)
                                                : NinebotH264Packetizer.heartbeat(counter: counter)
@@ -31,15 +65,15 @@ final class NinebotOutput {
             let deadline = ProcessInfo.processInfo.systemUptime + 0.6
             while ProcessInfo.processInfo.systemUptime < deadline {
                 if let response = try socket.receive() {
-                    let reply = mode == .sevenInch ? NinebotH264Packetizer.sevenInchHeartbeatReply(response)?.counter
-                                                  : NinebotH264Packetizer.heartbeatReplyCounter(response)
-                    if reply == counter { return true }
+                    if (!requireExactMode || mode == .sevenInch),
+                       NinebotH264Packetizer.sevenInchHeartbeatReply(response)?.counter == counter { return .sevenInch }
+                    if mode != .sevenInch, NinebotH264Packetizer.heartbeatReplyCounter(response) == counter { return mode }
                 } else {
                     Thread.sleep(forTimeInterval: 0.02)
                 }
             }
-        } catch { return false }
-        return false
+        } catch { return nil }
+        return nil
     }
 
     typealias DecoderFactory = (Data, @escaping (CVPixelBuffer) -> Void, @escaping (Error) -> Void) throws -> TailingH264Decoder
@@ -293,7 +327,9 @@ final class NinebotOutput {
             origin = now
             waitingForRecoveryReply = true
             if usesJPEG {
-                counter = .max
+                // A new BLE navigation session starts at zero. For a Wi-Fi-only
+                // rebind continue the counter to reject delayed acknowledgements.
+                if waitsForNavigationAfterLoss { counter = .max }
                 jpegPacketizer = NinebotJPEGPacketizer()
             }
             recoveryNeedsNavigation = false
@@ -435,8 +471,7 @@ final class NinebotOutput {
             guard let video, let control else { return }
             do {
                 if now >= nextHeartbeat {
-                    if !usesJPEG || waitsForNavigationAfterLoss,
-                       let currentWiFiAddress, currentWiFiAddress() != boundAddress {
+                    if let currentWiFiAddress, currentWiFiAddress() != boundAddress {
                         beginTransportRecovery("Wi-Fi 地址已断开或改变", needsNavigation: needsNavigationForRecovery)
                         return
                     }
@@ -538,7 +573,8 @@ final class NinebotOutput {
                         return
                     }
                     guard now - lastReply < Self.replyTimeout else {
-                        if waitsForNavigationAfterLoss {
+                        // A manual Wi-Fi projection can recover without a BLE navigation request.
+                        if currentWiFiAddress != nil {
                             beginTransportRecovery("4.3 寸 RTCP 超时", needsNavigation: needsNavigationForRecovery)
                             return
                         }
@@ -653,7 +689,7 @@ final class NinebotOutput {
 
         private func handleTransportError(_ error: Error) {
             let linkTimedOut = (error as? NinebotKCPVideo.Failure) == .noAcknowledgement
-            if (!usesJPEG || waitsForNavigationAfterLoss), currentWiFiAddress != nil,
+            if currentWiFiAddress != nil,
                linkTimedOut || (error as? NinebotSocketError)?.requiresRebind == true {
                 beginTransportRecovery(error.localizedDescription, needsNavigation: needsNavigationForRecovery)
             } else {

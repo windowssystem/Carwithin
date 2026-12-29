@@ -97,6 +97,7 @@ final class VideoOutputServer {
     private let maximumReplayFrames = 45
     var onLog: ((String) -> Void)?
     var onState: ((String) -> Void)?
+    var onHTTPPort: ((UInt16?) -> Void)?
     /// Source id (one per viewer) and every finger it holds, normalized; empty releases them.
     var onTouches: ((String, [TouchPoint]) -> Void)?
     var onControl: ((CarPlayControl) -> Void)?
@@ -270,11 +271,13 @@ final class VideoOutputServer {
                 guard let self, let candidate, self.generation == run,
                       self.listener === candidate || self.secureListener === candidate else { return }
                 switch state {
-                case .ready: self.report(CWL("{1}已开启，端口 {2}", [String(describing: name), String(describing: port)]))
+                case .ready:
+                    if !secure, self.hls == nil { self.notifyHTTPPort(port) }
+                    self.report(CWL("{1}已开启，端口 {2}", [String(describing: name), String(describing: port)]))
                 case .failed(let error):
                     self.report(CWL("{1}启动失败：{2}", [String(describing: name), String(describing: error.localizedDescription)]))
                     candidate.cancel()
-                    if secure { self.secureListener = nil; self.securePort = nil; self.httpsRoot = nil } else { self.listener = nil }
+                    if secure { self.secureListener = nil; self.securePort = nil; self.httpsRoot = nil } else { self.listener = nil; self.notifyHTTPPort(nil) }
                 default: break
                 }
             }
@@ -810,7 +813,13 @@ final class VideoOutputServer {
     }
     #endif
 
+    private func notifyHTTPPort(_ port: UInt16?) {
+        let callback = onHTTPPort
+        DispatchQueue.main.async { callback?(port) }
+    }
+
     private func stopOnQueue() {
+        notifyHTTPPort(nil)
         lastPictureUs = nil
         reportedStaleBrowserSource = false
         hlsKeyframeTimer?.cancel(); hlsKeyframeTimer = nil
@@ -878,4 +887,45 @@ final class VideoOutputServer {
             }
         }
     }
+}
+
+import dnssd
+
+/// Publish only a unique IPv4 host record on the Wi-Fi interface. No device rename.
+final class BrowserLocalAlias {
+    private var connection: DNSServiceRef?
+    private var status: ((DNSServiceErrorType) -> Void)?
+
+    func start(address: String, host: String, queue: DispatchQueue, status: @escaping (DNSServiceErrorType) -> Void) {
+        stop()
+        let index = if_nametoindex("en0")
+        var ip = in_addr()
+        guard index != 0, inet_pton(AF_INET, address, &ip) == 1 else {
+            status(Int32(kDNSServiceErr_BadInterfaceIndex))
+            return
+        }
+        self.status = status
+        var error = DNSServiceCreateConnection(&connection)
+        guard error == 0, let connection else { status(error); return }
+        error = DNSServiceSetDispatchQueue(connection, queue)
+        if error == 0 {
+            var record: DNSRecordRef?
+            error = DNSServiceRegisterRecord(connection, &record, DNSServiceFlags(kDNSServiceFlagsUnique),
+                index, host + ".", UInt16(kDNSServiceType_A), UInt16(kDNSServiceClass_IN), 4, &ip, 30,
+                { _, _, _, code, context in
+                    guard let context else { return }
+                    let owner = Unmanaged<BrowserLocalAlias>.fromOpaque(context).takeUnretainedValue()
+                    owner.status?(code)
+                }, Unmanaged.passUnretained(self).toOpaque())
+        }
+        if error != 0 { stop(); status(error) }
+    }
+
+    func stop() {
+        if let connection { DNSServiceRefDeallocate(connection) }
+        connection = nil
+        status = nil
+    }
+
+    deinit { stop() }
 }

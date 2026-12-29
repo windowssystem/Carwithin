@@ -43,6 +43,12 @@ OpenXPlay-Stream at 5bedbd0713d6262c6f58cdbb75e31c2aaca2b598, licensed AGPL-3.0-
 Tools/build_carlink_direct.sh retrieves that source and applies the Darwin socket
 adjustment. See docs/carlink-direct.md for the corresponding build instructions.
 
+The experimental factory-head-unit CarLink flow adapts the BLE bootstrap, network
+handoff, session lifecycle and H.264 compatibility work from GongYuanQiang /
+CarWithin-A07-Adaptation at 16cf29f7059950effc27be6c42943871d59d0f8b (AGPL-3.0-only).
+The Rust build uses the same OpenXPlay-Stream revision listed above.
+https://github.com/GongYuanQiang/CarWithin-A07-Adaptation
+
 App/TailingProtocol.swift, TailingSocket.swift, TailingIdentity.swift,
 TailingConnection.swift and TailingH264Decoder.swift adapt xmz28's Ninebot Pro iOS
 implementation (NinebotPro/Networking/Tailing*.swift and Media/H264Decoder.swift).

@@ -90,6 +90,7 @@ internal fun InstrumentQrDialog(onDismiss: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     enabled = !reading,
                 )
+                ScanQr(!reading) { parse(it) }
                 TextButton({ pickImage.launch("image/*") }, enabled = !reading) {
                     Text(if (reading) "正在识别…" else "从图片读取")
                 }
@@ -102,6 +103,7 @@ internal fun InstrumentQrDialog(onDismiss: () -> Unit) {
                         }
                     }
                     if (qr.password.isNotEmpty()) {
+                        SavePanelNetwork(qr.ssid, null, qr.password, "交给系统添加热点")
                         TextButton({
                             val clip = ClipData.newPlainText("仪表 Wi-Fi 密码", qr.password)
                             clip.description.extras = PersistableBundle().apply {
@@ -122,7 +124,7 @@ internal fun InstrumentQrDialog(onDismiss: () -> Unit) {
     )
 }
 
-private fun readInstrumentQrImage(resolver: ContentResolver, uri: Uri): String {
+internal fun readInstrumentQrImage(resolver: ContentResolver, uri: Uri): String {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     require(bounds.outWidth > 0 && bounds.outHeight > 0)

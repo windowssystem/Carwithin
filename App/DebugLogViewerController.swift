@@ -187,7 +187,7 @@ final class DebugLogViewerController: UIViewController {
     }
 
     @objc private func copyTapped() {
-        UIPasteboard.general.string = textView.text
+        UIPasteboard.general.string = LocalDiagnosticLog.header + DiagnosticLogStore.redactCredentials(in: textView.text ?? "")
         let alert = UIAlertController(title: CWL("已复制"), message: CWL("日志已复制到剪贴板。"), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: CWL("好"), style: .default))
         present(alert, animated: true)
@@ -196,22 +196,32 @@ final class DebugLogViewerController: UIViewController {
     @objc private func shareTapped() {
         guard let selectedFile else { return }
         if files.count <= 1 {
-            presentShareSheet(for: selectedFile.url)
+            shareExport(only: selectedFile.url)
             return
         }
         let sheet = UIAlertController(title: CWL("分享日志"), message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: CWL("分享当前文件（{1}）", [selectedFile.name]), style: .default) { [weak self] _ in
-            self?.presentShareSheet(for: selectedFile.url)
+            self?.shareExport(only: selectedFile.url)
         })
         sheet.addAction(UIAlertAction(title: CWL("分享全部日志（{1} 个文件）", [String(files.count)]), style: .default) { [weak self] _ in
-            LocalDiagnosticLog.export { [weak self] url in
-                guard let self, let url else { return }
-                self.presentShareSheet(for: url)
-            }
+            self?.shareExport()
         })
         sheet.addAction(UIAlertAction(title: CWL("取消"), style: .cancel))
         sheet.popoverPresentationController?.barButtonItem = shareBarButton
         present(sheet, animated: true)
+    }
+
+    private func shareExport(only file: URL? = nil) {
+        LocalDiagnosticLog.export(only: file) { [weak self] url in
+            guard let self else { return }
+            guard let url else {
+                let warning = UIAlertController(title: CWL("无法读取日志文件。"), message: nil, preferredStyle: .alert)
+                warning.addAction(UIAlertAction(title: CWL("好"), style: .default))
+                self.present(warning, animated: true)
+                return
+            }
+            self.presentShareSheet(for: url)
+        }
     }
 
     private func presentShareSheet(for url: URL) {

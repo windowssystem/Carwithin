@@ -33,8 +33,14 @@ internal class InstrumentQr(
                 val query = input.substringAfter('?', input)
                 val motoFun = query.substringBefore('&')
                 if (motoFun.startsWith("Wifi=", ignoreCase = true) && '#' in motoFun) {
-                    build(motoFun.substringAfter('=').substringBefore('#').decode(),
-                        motoFun.substringAfter('#').decode(), null)
+                    val ssid = motoFun.substringAfter('=').substringBefore('#').decode()
+                    val secret = motoFun.substringAfter('#')
+                    // SYM appends a BSSID. Keep literal or encoded '#' in the password.
+                    val suffix = secret.substringAfterLast('#', "").decode()
+                    if (ssid.startsWith("SmartWF-", ignoreCase = true) &&
+                        (bareMac.matches(suffix) || separatedMac.matches(suffix))) {
+                        build(ssid, secret.substringBeforeLast('#').decode(), suffix)
+                    } else build(ssid, secret.decode(), null)
                 } else {
                     val fields = mutableMapOf<String, String>()
                     query.substringBefore('#').split('&').forEach { field ->

@@ -124,11 +124,11 @@ final class EylinkOutput {
 
     func start(localAddress: String?, targetAddress: String, profile: EylinkProfile,
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-               requestKeyframe: @escaping () -> Void) {
+               requestKeyframe: @escaping () -> Void, onReconnected: @escaping () -> Void) {
         stop()
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
                            profile: profile, onState: onState, onLog: onLog,
-                           requestKeyframe: requestKeyframe)
+                           requestKeyframe: requestKeyframe, onReconnected: onReconnected)
         session = next
         next.start()
     }
@@ -140,7 +140,8 @@ final class EylinkOutput {
 
     /// 手动重置 EYLink 投屏链路（设置页「重置 EYLink 连接」）。
     func reconnectNow(reason: String = "手动重置 EYLink 链路") {
-        session?.reconnectStream(reason: reason, force: true)
+        let current = session
+        queue.async { current?.reconnectStream(reason: reason, force: true) }
     }
 
     func stop() {
@@ -158,6 +159,8 @@ final class EylinkOutput {
         let onState: (String) -> Void
         let onLog: (String) -> Void
         let requestKeyframe: () -> Void
+        let onReconnected: () -> Void
+        private var didNegotiate = false
 
         /// 镜像通道的收发线程（BSD socket 阻塞读）。
         private let networkQueue = DispatchQueue(label: "CarWithin.eylink.network", qos: .userInitiated)
@@ -176,7 +179,11 @@ final class EylinkOutput {
         private var inFlight = 0
         private var status = ""
 
-        private var mirrorSocket: TailingSocket?
+        private var mirror: TailingSocket?
+        private var mirrorSocket: TailingSocket? {
+            get { lock.withLock { mirror } }
+            set { lock.withLock { mirror = newValue } }
+        }
         private var controlSocket: TailingSocket?
         private var mirrorPending: [UInt8] = []
         private var mirrorReady = false
@@ -234,7 +241,7 @@ final class EylinkOutput {
 
         init(queue: DispatchQueue, localAddress: String?, targetAddress: String, profile: EylinkProfile,
              onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-             requestKeyframe: @escaping () -> Void) {
+             requestKeyframe: @escaping () -> Void, onReconnected: @escaping () -> Void) {
             self.queue = queue
             self.localAddress = localAddress
             self.targetAddress = targetAddress
@@ -246,6 +253,7 @@ final class EylinkOutput {
             self.onState = onState
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
+            self.onReconnected = onReconnected
             let bounds = UIScreen.main.nativeBounds
             let screenWidth = Int(bounds.width)
             let screenHeight = Int(bounds.height)
@@ -281,7 +289,6 @@ final class EylinkOutput {
 
         func cancel() {
             lock.withLock { cancelled = true; acceptingFrames = false }
-            stopStartTimer()
             if let socket = mirrorSocket {
                 writeQueue.async {
                     try? socket.write(EylinkPacket.packet(function: EylinkPacket.mirrorStopFunction))
@@ -317,20 +324,33 @@ final class EylinkOutput {
             while active {
                 do {
                     let socket = try TailingSocket.create()
-                    mirrorSocket = socket
+                    // A replacement TCP connection needs its own MIRROR_START,
+                    // OK and IDR, even if the previous stream was configured.
+                    queue.sync {
+                        stopStartTimer()
+                        configured = false
+                        mirrorReady = false
+                        lastSizeReport = 0
+                        lastDashHeartbeat = 0
+                        carTime = nil
+                        mirrorSocket = socket
+                    }
+                    guard active else { socket.close(); return }
                     mirrorPending.removeAll()
                     mirrorAttempts += 1
                     onLog("EYLink 镜像 TCP \(bindAddress) → \(targetAddress):11111 连接中（第 \(mirrorAttempts) 次）…")
                     try socket.connect(localIP: bindAddress, remoteIP: targetAddress, port: 11111, timeout: 3)
                     mirrorAttempts = 0
-                    mirrorReady = true
+                    guard queue.sync(execute: {
+                        guard active, mirrorSocket === socket else { return false }
+                        mirrorReady = true
+                        beginStartTimer()
+                        return true
+                    }) else { socket.close(); continue }
                     report("EYLink 镜像通道已连接，正在请求仪表开启投屏…")
                     onLog("EYLink 镜像 TCP 11111 已连接")
-                    beginStartTimer()
                     readMirror(socket)
                 } catch {
-                    mirrorReady = false
-                    stopStartTimer()
                     guard active else { return }
                     onLog("EYLink 镜像连接失败：\(describeSocketError(error))")
                     if Self.isPermissionError(error) { noteLocalNetworkBlocked() }
@@ -338,6 +358,13 @@ final class EylinkOutput {
                         report("ZXMOTO 仪表 11111 连接失败：\(describeSocketError(error))")
                         mirrorAttempts = 0
                     }
+                }
+                queue.sync {
+                    stopStartTimer()
+                    mirrorReady = false
+                    configured = false
+                    mirrorSocket?.close()
+                    mirrorSocket = nil
                 }
                 guard active else { return }
                 Thread.sleep(forTimeInterval: 2)
@@ -365,7 +392,10 @@ final class EylinkOutput {
                     if head[0] == 0x4F, head[1] == 0x4B {
                         let body = try mirrorNext(socket, count: 11)
                         let packet = [0x4F, 0x4B] + body
-                        queue.async { [weak self] in self?.handleOK(packet) }
+                        queue.async { [weak self] in
+                            guard let self, self.active, self.mirrorSocket === socket else { return }
+                            self.handleOK(packet)
+                        }
                     } else if head[0] == 0x54, head[1] == 0x50 {
                         _ = try mirrorNext(socket, count: 13)
                         onLog("EYLink 仪表使用 TP 旧格式，暂不支持")
@@ -378,7 +408,10 @@ final class EylinkOutput {
                         guard length >= 0, length <= 2048 else { continue }
                         if length > 0 {
                             let payload = try mirrorNext(socket, count: length)
-                            queue.async { [weak self] in self?.handleHeartbeat(payload) }
+                            queue.async { [weak self] in
+                                guard let self, self.active, self.mirrorSocket === socket else { return }
+                                self.handleHeartbeat(payload)
+                            }
                         }
                     } else {
                         // 未知字节：丢掉一个继续同步，避免脏数据把后续 OK 包卡住。
@@ -387,8 +420,6 @@ final class EylinkOutput {
                 } catch {
                     if let text = error as? TailingError, case .timeout = text { continue }
                     guard active, mirrorSocket === socket else { return }
-                    mirrorReady = false
-                    stopStartTimer()
                     onLog("EYLink 镜像通道中断：\(describeSocketError(error))")
                     return
                 }
@@ -513,6 +544,8 @@ final class EylinkOutput {
             stopStartTimer()
             report("仪表已就绪 · \(encodeWidth)×\(encodeHeight) · \(encodedFPS) FPS")
             onLog("EYLink 编码参数：\(encodeWidth)×\(encodeHeight) @ \(encodedFPS) FPS，\(encodedBitrate) bps（CarPlay 画布 \(profile.width)×\(profile.height) → 仪表窗口 \(encodeWidth)×\(encodeHeight)，缩放 \(String(format: "%.3f", Double(encodeWidth) / Double(max(1, profile.width))))×）")
+            if didNegotiate { onReconnected() }
+            didNegotiate = true
             requestKeyframe()
         }
 
@@ -614,18 +647,15 @@ final class EylinkOutput {
                 }
                 nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(max(1, fps))
                 guard active else { break }
-                let result = queue.sync { () -> H264EncodedFrame? in
-                    guard active else { return nil }
+                queue.sync {
+                    guard active, configured, mirrorReady else { return }
                     maintainPipeline()
-                    guard let image = latest else { return nil }
-                    return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: firstFrame)
-                }
-                if let result {
-                    queue.sync {
-                        firstFrame = false
-                        sendVideo(result)
-                        report("正在投屏 · \(width)×\(height) · H.264")
-                    }
+                    guard configured, let image = latest,
+                          let result = encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: firstFrame),
+                          !firstFrame || result.isKeyframe else { return }
+                    firstFrame = false
+                    sendVideo(result)
+                    report("正在投屏 · \(width)×\(height) · H.264")
                 }
             }
         }
@@ -695,6 +725,7 @@ final class EylinkOutput {
                     self.onLog("EYLink 视频发送失败：\(self.describeSocketError(error))")
                     if streak >= 3 {
                         self.queue.async { [self] in
+                            guard self.mirrorSocket === socket else { return }
                             self.reconnectStream(reason: "连续 \(streak) 次视频写入失败")
                         }
                     }
@@ -1002,7 +1033,7 @@ final class EylinkOutput {
             waitingForIDR = true
             lastKeyframe = -.infinity
             firstFrame = true
-            lock.withLock { decoded = nil; encoded = nil; decodeError = nil; inFlight = 0 }
+            lock.withLock { decoded = nil; encoded = nil; decodeError = nil }
         }
 
         private enum EylinkPipelineError: LocalizedError {

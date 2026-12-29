@@ -1,0 +1,5 @@
+"NSBluetoothAlwaysUsageDescription" = "CarWithin usa il Bluetooth per CarPlay, per abbinarsi al veicolo Ninebot selezionato e avviare la navigazione sul cruscotto, e per leggere in tempo reale i dati del BMS ANT selezionato.";
+"NSLocalNetworkUsageDescription" = "CarWithin deve accedere alla rete locale per ricevere audio e video CarPlay e, se lo scegli, inviare video o audio a ricevitori sulla stessa rete.";
+"NSLocationWhenInUseUsageDescription" = "CarWithin usa la posizione per leggere il nome della rete Wi-Fi e mostrare la velocità sul cruscotto GPS, anche durante la proiezione in background. Le coordinate non vengono salvate.";
+"NSMicrophoneUsageDescription" = "CarWithin usa il microfono per inviare all'iPhone l'audio di Siri e delle chiamate.";
+"NSPhotoLibraryAddUsageDescription" = "Aggiunge un codice QR di pagamento a Foto solo se scegli di salvarlo. L'app non legge la tua libreria.";

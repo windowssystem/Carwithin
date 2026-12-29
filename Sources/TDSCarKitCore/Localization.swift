@@ -4,14 +4,24 @@ import Foundation
 public enum CarWithinLanguage {
     static let argumentPattern = try! NSRegularExpression(pattern: #"\{([0-9]+)\}"#)
 
+    private static let preferredLanguage = Bundle.main.preferredLocalizations.first
+    private static let englishBundle = Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:))
+
     public static var isEnglish: Bool {
-        Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true
+        // The receiver page and release summaries currently have English and Simplified Chinese editions.
+        ["en", "it", "ja"].contains { preferredLanguage?.hasPrefix($0) == true }
+    }
+
+    static func localizedFormat(_ key: String) -> String {
+        let value = Bundle.main.localizedString(forKey: key, value: key, table: nil)
+        guard preferredLanguage?.hasPrefix("ja") == true, value == key else { return value }
+        return englishBundle?.localizedString(forKey: key, value: key, table: nil) ?? key
     }
 }
 
 /// Expand numbered arguments in one pass so user content containing {1} stays intact.
 public func CWL(_ key: String, _ arguments: [String] = []) -> String {
-    let format = Bundle.main.localizedString(forKey: key, value: key, table: nil)
+    let format = CarWithinLanguage.localizedFormat(key)
     guard !arguments.isEmpty else { return format }
     let expression = CarWithinLanguage.argumentPattern
     var result = format

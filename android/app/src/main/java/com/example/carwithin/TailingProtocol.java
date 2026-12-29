@@ -12,7 +12,7 @@ public final class TailingProtocol {
     public static Auxiliary readAuxiliary(InputStream in)throws IOException {
         ByteBuffer b=ByteBuffer.wrap(exact(in,8)).order(ByteOrder.LITTLE_ENDIAN);
         int command=b.getShort()&65535,size=b.getShort()&65535,token=b.getInt();
-        if(size>8192)throw new IOException("台铃配套帧超出支持长度");
+        if(size>8192)throw new IOException("仪表配套帧超出支持长度");
         return new Auxiliary(command,token,exact(in,size));
     }
     public static byte[] auxiliary(int command,int token,byte[] payload) {
@@ -20,6 +20,13 @@ public final class TailingProtocol {
         if(size>8192)throw new IllegalArgumentException("配套帧过长");
         ByteBuffer b=ByteBuffer.allocate(8+size).order(ByteOrder.LITTLE_ENDIAN).putShort((short)command).putShort((short)size).putInt(token);
         if(size>0)b.put(payload);return b.array();
+    }
+    static String jsonText(byte[] payload, boolean allowTrailingNul) {
+        int end = payload.length;
+        if (allowTrailingNul) {
+            while (end > 0 && payload[end - 1] == 0) end--;
+        }
+        return new String(payload, 0, end, StandardCharsets.UTF_8);
     }
     public static byte[] message(int command,String json) {
         return message(command,0,json);
@@ -46,7 +53,7 @@ public final class TailingProtocol {
     }
     public static byte[] exact(InputStream in,int size)throws IOException {
         byte[] b=new byte[size];int offset=0;
-        while(offset<size){int n=in.read(b,offset,size-offset);if(n<0)throw new EOFException("台铃连接已关闭");offset+=n;}
+        while(offset<size){int n=in.read(b,offset,size-offset);if(n<0)throw new EOFException("对端已关闭连接");offset+=n;}
         return b;
     }
     public static void writeJpeg(OutputStream out,byte[] jpeg)throws IOException {

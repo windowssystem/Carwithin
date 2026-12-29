@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 public final class NinebotJpegProtocol {
     public static final int CHUNK=1400,HEADER=20;
     private final int ssrc;
+    int streamId() { return ssrc; }
     private int sequence;
     private long packets,octets;
     public NinebotJpegProtocol(int ssrc){this.ssrc=ssrc;}

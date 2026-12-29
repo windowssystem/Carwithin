@@ -10,8 +10,8 @@ import Foundation
         for login in ["ZaNgVVB", "Margele"] {
             precondition(directory.appContributors.filter { $0.github == login }.count == 1)
         }
-        precondition(directory.supporters.count == 268)
-        precondition(directory.revision == 2026121002)
+        precondition(directory.supporters.count == 331)
+        precondition(directory.revision == 2026122501)
         precondition(directory.supporters.first { $0.name == "出了名的好孩子" }?.color == .green)
         precondition(directory.supporters.first { $0.name == "橘纸柚" }?.color == .blue)
         precondition(directory.supporters.first { $0.id == "s0098" }?.name == "少睡觉")

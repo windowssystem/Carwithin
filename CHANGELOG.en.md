@@ -4,6 +4,31 @@
 
 For release packages, checksums, and full release assets, see [GitHub Releases](https://github.com/xmz28/CarWithin/releases).
 
+## iOS 1.4.0 (32)
+
+**If you use on-device CarPlay, hold off on upgrading to iOS 27.4.** On-device CarPlay support is pending. On iOS 27.4, browser and supported Wi-Fi dashboard outputs switch to Compatibility mode with the GPS speedometer by default.
+
+- Browser projection can start immediately when Wi-Fi already has an address at launch. The app still waits for the address to settle after network changes.
+- Open http://c.local/ in a browser. The alias is on by default and can be renamed. The old default port 9888 migrates to 80. Custom ports are retained.
+- Choose Compatibility mode for a GPS speedometer or animated test pattern. Experimental split view pairs the CarPlay home screen or secondary map with the speedometer.
+- Improved handling of calls and audio interruptions. Export logs or draft an email from Feedback. Logs include the app version, device model and OS version.
+- Adjusted the Shouqu 4.3-inch display area and added presets including the CFMOTO 800NK Standard 5-inch, SYM Husky 150 and SYM Cruisym 250.
+
+## iOS 1.3.0 (31)
+
+- Improved recovery when a dashboard freezes after returning to the Home Screen or locking the phone. If Wi-Fi returns without new CarPlay frames, the app attempts to restore the video source.
+- Improved reconnection for the CFMOTO 500SR, Ninebot 4.3-inch and ZEEHO AE2. The ZXMOTO 820R now renegotiates the video format and starts with a keyframe.
+- Fixed a stall at the buffer edge in the browser compatibility player. Added Traditional Chinese, Japanese and Italian interfaces.
+- [Methods and results (Chinese)](docs/ios-1.3.0-recovery.md)
+
+## 1.2.2 Updates
+
+- Improves Wi-Fi address stabilization, startup recovery after network changes, and bounded control connection retry.
+- Adds automatic dashboard suggestions, preset QR import from Photos, negotiated source canvas and screen recovery improvements.
+- Updates selected Kove and Wuyang-Honda dashboards, adds experimental NWZ150 and optional touch return.
+- Experimental factory CarLink setup supports BLE network negotiation and Wi-Fi preset selection or updates. Vehicle video and reconnection require verification.
+- Version 1.2.1 (29) remains a prerelease. Initial startup after changing Wi-Fi can still require retry.
+
 ## 1.2.0 Updates
 
 - To show the navigation map on the external screen, stop projection and turn on Map only on secondary display below Display in CarPlay settings. The phone keeps the full touch interface. The main screen appears while waiting for the map or after the secondary stream disconnects.

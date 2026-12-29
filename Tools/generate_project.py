@@ -40,7 +40,7 @@ localization_ref = add('ref:'+localization_path, f'isa = PBXFileReference; lastK
 refs.append(localization_ref)
 resource_builds.append(add('build:'+localization_path, f'isa = PBXBuildFile; fileRef = {localization_ref};'))
 privacy_children = []
-for language in ['en', 'zh-Hans']:
+for language in ['en', 'it', 'ja', 'zh-Hant', 'zh-Hans']:
     path = f'App/Localization/{language}.lproj/InfoPlist.strings'
     privacy_children.append(add('ref:'+path, f'isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = {q(language)}; path = {q(path)}; sourceTree = "<group>";'))
 privacy_group = add('privacy-localizations', f'isa = PBXVariantGroup; children = ({",".join(privacy_children)},); name = InfoPlist.strings; sourceTree = "<group>";')
@@ -150,8 +150,8 @@ for scope in ['project','target']:
             conditions = 'DEBUG ' if name == 'Debug' else ''
             settings.update({
                 'SWIFT_OPTIMIZATION_LEVEL': '-O', 'DEBUG_INFORMATION_FORMAT': 'dwarf',
-                'SWIFT_ACTIVE_COMPILATION_CONDITIONS': conditions + '$(CARLINK_DIRECT_SWIFT_FLAGS)',
-                'OTHER_LDFLAGS': '$(inherited) $(CARLINK_DIRECT_LINK_FLAGS)',
+                'SWIFT_ACTIVE_COMPILATION_CONDITIONS': conditions + '$(CARLINK_DIRECT_SWIFT_FLAGS) $(CARLINK_VEHICLE_SWIFT_FLAGS)',
+                'OTHER_LDFLAGS': '$(inherited) $(CARLINK_DIRECT_LINK_FLAGS) $(CARLINK_VEHICLE_LINK_FLAGS)',
             })
             base_configuration = f' baseConfigurationReference = {carlink_config};'
         configs.append(add(scope+name, 'isa = XCBuildConfiguration; name = '+name+';'+base_configuration+' buildSettings = {'+' '.join(f'{k} = {q(v)};' for k,v in settings.items())+'};'))
@@ -197,7 +197,7 @@ for name in ['Debug', 'Release']:
 add('broadcast-configs', f'isa = XCConfigurationList; buildConfigurations = ({",".join(broadcast_configs)},); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
 add('broadcast-target', f'isa = PBXNativeTarget; name = TDSCarKitBroadcast; productName = TDSCarKitBroadcast; productReference = {broadcast_product}; productType = "com.apple.product-type.app-extension"; buildConfigurationList = {uid("broadcast-configs")}; buildPhases = ({uid("broadcast-sources")},{uid("broadcast-frameworks")},{uid("broadcast-resources")},); buildRules = (); dependencies = ();')
 add('target',f'isa = PBXNativeTarget; name = TDSCarKit; productName = TDSCarKit; packageProductDependencies = ({package_product},); productReference = {product}; productType = "com.apple.product-type.application"; buildConfigurationList = {uid("targetconfigs")}; buildPhases = ({uid("sources")},{uid("frameworks")},{uid("resources")},{uid("embed-extensions")},); buildRules = (); dependencies = ({uid("widget-dependency")},{uid("broadcast-dependency")},);')
-add('project',f'isa = PBXProject; attributes = {{ LastUpgradeCheck = 1600; }}; buildConfigurationList = {uid("projectconfigs")}; compatibilityVersion = "Xcode 14.0"; developmentRegion = "zh-Hans"; knownRegions = ("zh-Hans", en, Base); mainGroup = {uid("group")}; productRefGroup = {products}; projectDirPath = ""; projectRoot = ""; packageReferences = ({package_ref},); targets = ({uid("target")},{uid("widget-target")},{uid("broadcast-target")},);')
+add('project',f'isa = PBXProject; attributes = {{ LastUpgradeCheck = 1600; }}; buildConfigurationList = {uid("projectconfigs")}; compatibilityVersion = "Xcode 14.0"; developmentRegion = "zh-Hans"; knownRegions = ("zh-Hans", en, it, ja, "zh-Hant", Base); mainGroup = {uid("group")}; productRefGroup = {products}; projectDirPath = ""; projectRoot = ""; packageReferences = ({package_ref},); targets = ({uid("target")},{uid("widget-target")},{uid("broadcast-target")},);')
 (project/'project.pbxproj').write_text('// !$*UTF8*$!\n{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {\n'+'\n'.join(objects)+f'\n}}; rootObject = {uid("project")}; }}\n')
 schemes=project/'xcshareddata/xcschemes';schemes.mkdir(parents=True,exist_ok=True)
 reference=f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{uid("target")}" BuildableName="TDSCarKit.app" BlueprintName="TDSCarKit" ReferencedContainer="container:TDSCarKit.xcodeproj"/>'

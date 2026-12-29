@@ -15,6 +15,7 @@ final class CarLinkDirect {
     }
 
     var onState: ((String) -> Void)?
+    var onLog: ((String) -> Void)?
     var onPairing: ((PairingRequest, UUID) -> Void)?
     var onPairingEnded: (() -> Void)?
     var onTouches: (([TouchPoint]) -> Void)?
@@ -30,6 +31,7 @@ final class CarLinkDirect {
     private var parameterSets = VideoParameterSets(codec: .h264)
     private var sentFormat = false
     private var waitingForKeyframe = true
+    private var loggedFirstVideo = false
     private var failed = false
     private var openingPairingChannel = true
     private var headUnitAddress = ""
@@ -83,6 +85,7 @@ final class CarLinkDirect {
         pairingID = nil
         parameterSets = VideoParameterSets(codec: .h264)
         waitingForKeyframe = true
+        loggedFirstVideo = false
         sentFormat = false
         failed = false
         openingPairingChannel = true
@@ -128,6 +131,10 @@ final class CarLinkDirect {
             cw_clink_video(session, data.bindMemory(to: UInt8.self).baseAddress, data.count, pts, keyframe)
         }
         waitingForKeyframe = false
+        if !loggedFirstVideo {
+            loggedFirstVideo = true
+            onLog?("CarLink：首个实际 H.264 访问单元已交给媒体发送端，\(bytes.count) 字节，关键帧=\(keyframe)。")
+        }
         #endif
     }
 

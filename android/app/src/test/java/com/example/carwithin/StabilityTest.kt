@@ -13,7 +13,8 @@ class StabilityTest {
         assertEquals("192.168.21.1", newer.apGateway)
         for (model in listOf(older, newer)) {
             assertTrue(model.supportsAp && model.is500rr)
-            assertFalse(model.matchesP2p("iteAP", true))
+            assertFalse(model.matchesP2p("iteAP", false))
+            assertTrue(model.matchesP2p("iteAP", true))
             assertEquals(800 to 400, checkNotNull(model.profile).let { it.width() to it.height() })
         }
         assertFalse(InstrumentModel.ZXMOTO_820R.is500rr)

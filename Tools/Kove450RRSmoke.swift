@@ -16,7 +16,9 @@ private final class Box<T>: @unchecked Sendable {
     func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
     func set(_ value: T) { lock.lock(); self.value = value; lock.unlock() }
 }
-enum PxcConnection { enum Variant { case standard, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025 } }
+enum PxcConnection {
+    enum Variant { case standard, standardHeartbeat, storr500, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025, cfmoto800NK, rc401 }
+}
 struct CfmotoProfile {
     let width: Int; let height: Int; let fps: Int; let bitrate: Int; let label: String
     var discoversEasyConn = false
@@ -25,8 +27,10 @@ struct CfmotoProfile {
     var acknowledgesInstrumentLog = false
     var requiresFreshVideoAfterCodecFailure = false
     var packageOverride: String? = nil
+    var usesAdvancedEasyConnProfile = false
+    var overridesLegacyCaptureSize = false
+    var overridesPhoneSourceSize = false
 }
-
 @main struct Kove450RRTests {
     // Capability/parameter-set bytes only. No original video, account or location data.
     static let ok = hex("4F 4B 80 02 60 01 80 02 60 01 1E D0 07")

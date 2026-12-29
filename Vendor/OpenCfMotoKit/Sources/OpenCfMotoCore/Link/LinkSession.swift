@@ -488,7 +488,7 @@ final class LinkSession: @unchecked Sendable {
     }
 
     /// :10922 read loop (Android `readLoop` control branch): frame error → close this socket;
-    /// handler (write) error → log and keep reading.
+    /// A reply write failure closes this socket so cleanup and reconnect can proceed.
     private func serveControl(_ conn: Connection) async {
         let tag = ":\(conn.port)"
         Log.i("LINK", "[\(tag)] framing=CmdBaseHead (PXC control)")
@@ -507,6 +507,8 @@ final class LinkSession: @unchecked Sendable {
                 Log.i("LINK", "[\(tag)] read error: \(error)")
                 return
             }
+            // Shutdown may have happened while the complete frame was being read.
+            guard isOpen(conn) else { return }
             let response = handler.handle(frame)
             // Publish first (profile / dash info are current by the time the dash reads the reply);
             // the heartbeat's first beat is one interval after the select, so it still follows the ack.
@@ -529,7 +531,7 @@ final class LinkSession: @unchecked Sendable {
                     try await conn.writeLock.write(reply.encoded(), to: conn.stream)
                 } catch {
                     Log.w("LINK", "[\(tag)] handler error: \(error)")
-                    break
+                    return
                 }
             }
         }
@@ -560,6 +562,8 @@ final class LinkSession: @unchecked Sendable {
                 Log.i("LINK", "[\(tag)] \(error)")
                 return
             }
+            // Do not prepare or resynchronize the source for a stopped connection.
+            guard isOpen(conn) else { return }
             let events: [MediaChannelEvent]
             do {
                 events = try await handler.handle(message) { data in try await stream.write(data) }

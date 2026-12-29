@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CarWithin · 真机投屏报告</title>
+<style>
+*{box-sizing:border-box} body{font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;background:#f1f4f6;color:#192f3c;max-width:1300px;padding:2em 3vw;margin:auto}
+h1{font-size:28px;margin:0} h2{font-size:20px;margin:0 0 8px} header,nav{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+article,section{background:white;border:1px solid #dae2e6;border-radius:14px;margin:18px 0;padding:20px}
+section{max-height:52vh;overflow:auto;padding:0} small,footer{color:#546976} table{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #e7edf0}
+th{background:#183848;color:white;position:sticky;top:0} th:first-child,td:first-child{text-align:left}
+tr{cursor:pointer} tbody tr:hover,tr.sel{background:#d8f4ed} tr.warn{color:#a93d1c}
+input,select{padding:9px;border:1px solid #c6d0d8;border-radius:8px;background:white;color:inherit;font:inherit;max-width:100%}
+svg{display:block;width:100%;height:130px;background:#f5f8fa;border-radius:8px;margin:8px 0}
+#cursor{width:100%;padding:0;accent-color:#086552} #marks{max-height:80px;overflow:auto} #legend{font-weight:600}
+#rates{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:8px;margin:14px 0}
+#rates div{background:#e1eaef;border-radius:8px;padding:10px 14px}
+#rates strong{font:600 19px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;display:block}
+#rates small{display:block}
+td:first-child{position:sticky;left:0;background:#fff}tr:hover td:first-child,tr.sel td:first-child{background:#d8f4ed}
+th:first-child{left:0;z-index:2}
+tr:focus-visible{outline:2px solid #116999;outline-offset:-2px}
+#marks{color:#546976;font-size:13px;margin-top:4px}
+@media(max-width:640px){body{padding:12px}article{padding:12px}h1{font-size:22px}td:first-child{max-width:46vw;white-space:normal}td,th{padding:7px}}
+</style>
+<header><h1>CarWithin · 真机投屏报告</h1><strong id="stats"></strong></header>
+<article><header><h2 id="model"></h2><small id="info"></small></header>
+<div id="legend"><span style="color:#3764c4">手机源帧</span>　<span style="color:#00816e">Mac 解码</span>　<span style="color:#b25a06">画面变化</span>　<small>各线按本轮每秒峰值独立缩放，拖动滑块查看实际增量</small></div>
+<svg id="chart" viewBox="0 0 1000 130" preserveAspectRatio="none"></svg>
+<input type="range" min="0" value="0" id="cursor" aria-label="查看时间点">
+<div id="cycles"></div><div id="point"></div><div id="trace"></div><div id="marks"></div></article>
+<nav><input type="search" placeholder="搜索车型、协议或场景" id="query"><select id="kind"><option value="">全部有效轮次</option><option value="cut">断线</option><option value="bg">进入后台</option><option value="lock">锁屏信号</option><option value="still">静止或全黑采样</option><option value="warn">未出帧、未恢复、解码错误或切页未跟随</option></select><small id="count"></small><select id="scenario" aria-label="场景"><option value="">全部场景</option></select></nav>
+<div id="rates"></div>
+<section><table><thead><tr><th>预设</th><th>场景</th><th>首帧 s</th><th>协商后 s</th><th>解码帧</th><th>变化</th><th>后台帧 / 变化</th><th>切页跟随 / 源变化 / 检查</th><th>末次断线恢复 s</th><th>最长间隔 s</th><th>手机解码错误</th><th>仪表错误 / 丢弃</th><th>测试批次</th></tr></thead><tbody id="body"></tbody></table></section>
+<footer>统计随筛选更新。手机解码错误只在有内部采样的输出中统计。切页跟随按变化面积估计，源和仪表都变化超过阈值计为跟随。不同条件的轮次不能合并估计故障率，静止页面可能正常。首帧从收到手机状态开始计时，协商后耗时从媒体通道就绪到首帧，模拟断线从 Mac 放行开始计时。真实 Wi-Fi 以重新收到手机状态为起点，缺失时长按手机约每秒一次的地址采样估算。最长间隔含人为中断。变化按小图亮度差采样，静态页面可能不变。后台统计仅含连续上报间隔。设备锁定、后台和数据受保护分别记录。测试批次按本机日期时间排列。未收到手机状态的启动不纳入视频统计。点击表格行查看各轮数据。</footer>
+<script>
+const data=/*DATA*/[], $=id=>document.getElementById(id)
+const warn=d=>d.recoveries.some(r=>r.decode==null||r.change==null)||!d.frames||d.cut&&d.resumed_s==null||d.errors>0||d.decoderErrors>0||d.inputErrors>0||d.traceFailed||d.page_observed>d.page_followed
+const locked=d=>d.protected_reports||d.marks.some(m=>m[1]==='设备要求解锁')
+$('stats').textContent=new Set(data.filter(d=>d.frames).map(d=>d.preset)).size+' 个预设已出帧 / '+data.length+' 轮'
+function show(d,tr){
+ document.querySelectorAll('.sel').forEach(el=>el.classList.remove('sel'))
+ tr.classList.add('sel')
+ $('model').textContent=d.name+'  ·  '+d.size
+ $('info').textContent=d.label+'　'+d.file+'　'+d.wire+(d.omitted_idr?'　丢首关键帧':'')+'　'+d.t.toFixed(1)+' s'
+ $('marks').textContent=d.marks.map(([t,a])=>t.toFixed(1)+'s '+a).join('　')
+ const s=d.samples, colors=['#3764c4','#00816e','#b25a06']
+ const traces=d.inputFrames? (d.decoded? [8,9,10]:[8]):[]
+ const x=t=>1000*t/d.t
+ const vals=s.map((a,i)=>[1,2,3].map(j=>i?a[j]-s[i-1][j]:0))
+ const chart=$('chart')
+ chart.replaceChildren()
+ function add(tag,attrs){
+  let el=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v)
+  chart.append(el);return el
+ }
+ $('cycles').replaceChildren()
+ for(const r of d.recoveries){
+  add('rect',{x:x(r.cut),width:x((r.restore??d.t)-r.cut),height:130,fill:'#fbe4d6'})
+  const el=document.createElement('div')
+  const fmt=v=>v==null?'未观察到':v.toFixed(2)+' 秒'
+  el.textContent=(r.wifi?'Wi-Fi 地址缺失约 '+fmt(r.restore-r.cut)+(r.addressChanged?'，地址变化':'，地址未变')+(r.background?'，后台':'，含非后台') : r.cut.toFixed(1)+' 秒断开，'+fmt(r.restore==null?null:r.restore-r.cut)+' 后放行')+'　恢复解码 '+fmt(r.decode)+'　恢复内容变化 '+fmt(r.change)
+  $('cycles').append(el)
+ }
+ colors.forEach((color,j)=>{
+  const rate=vals.map((v,i)=>i?v[j]/(s[i][0]-s[i-1][0]):0)
+  const scale=108/Math.max(1,...rate)
+  add('polyline',{points:rate.map((v,i)=>x(s[i][0])+','+(119-v*scale)).join(' '),fill:'none',stroke:color,'stroke-width':2})
+ })
+ for(const [t,label] of d.marks)if(['后台','CarPlay 切页指令'].includes(label)){
+  add('line',{x1:x(t),x2:x(t),y1:0,y2:130,stroke:label==='后台'?'#8057b6':'#9caeb8','stroke-dasharray':'6 4'})
+ }
+ const pos=add('line',{y1:0,y2:130,stroke:'#425a66','stroke-dasharray':'3 3'})
+ const c=$('cursor'); c.max=Math.max(0,s.length-1); c.value=c.max
+ c.oninput=()=>{
+  const a=s[c.value];if(!a)return
+  pos.setAttribute('x1',x(a[0]));pos.setAttribute('x2',x(a[0]))
+  const prev=s[c.value-1]||a
+  const delta=j=>a[j]==null||prev[j]==null?'—':a[j]-prev[j]
+  $('trace').textContent=traces.length?'本段内容变化　'+traces.concat(3).map(j=>({8:'原始视频',9:'手机解码',10:'缩放后',3:'仪表'}[j])+' '+delta(j)).join('　')+(d.decoded?'　手机解码报错共 '+d.decoderErrors+' 次':'')+(d.traceFailed?'　原始视频采集异常':''):d.traceFailed?'原始视频采集异常':''
+  $('point').textContent=a[0].toFixed(1)+'s　'+({active:'前台',background:'后台',inactive:'非活跃'}[a[4]]||'')+(a[6]?' · 数据受保护':'')+'　'+a[5]+'　本段增量 '+vals[c.value].join(' / ')+'　手机状态延迟 '+a[7]+'s'
+ };c.oninput()
+}
+for(const name of new Set(data.map(d=>d.label).filter(Boolean))){
+ $('scenario').add(new Option(name,name))
+}
+function overview(rows){
+ const frames=rows.filter(d=>d.frames)
+ const down=rows.flatMap(d=>d.recoveries).filter(r=>r.frames)
+ const bg=rows.filter(d=>d.bg_reports>1)
+ const stat=(n,total)=>total?n+' / '+total:'—'
+ const metrics=[
+  ['解出画面 / 采集轮次',stat(frames.length,rows.length)],
+  ['全程无采样变化 / 出画',stat(frames.filter(d=>!d.changes).length,frames.length)],
+  ['后台有变化 / 进入后台',stat(bg.filter(d=>d.bg_changes).length,bg.length)],
+  ['恢复解码 / 断线次数',stat(down.filter(r=>r.decode!=null).length,down.length)]
+ ]
+ $('rates').replaceChildren(...metrics.map(([name,n])=>{
+  const box=document.createElement('div'),title=document.createElement('small'),value=document.createElement('strong')
+  title.textContent=name;value.textContent=n;box.append(title,value);return box
+ }))
+}
+function render(){
+ const q=$('query').value.toLowerCase(), k=$('kind').value
+ const rows=data.filter(d=>(!$('scenario').value||d.label===$('scenario').value)&&(d.preset+' '+d.name+' '+d.wire+' '+d.label).toLowerCase().includes(q)&&(!k||({cut:d.cut,bg:d.bg_reports,lock:locked(d),still:d.samples.some(a=>/静止|全黑/.test(a[5])),warn:warn(d)})[k]))
+ overview(rows)
+ $('body').replaceChildren();$('count').textContent=rows.length+' 轮'
+ rows.forEach((d,i)=>{
+  const tr=document.createElement('tr');if(warn(d))tr.className='warn'
+  for(const value of [d.preset+' · '+d.name,d.label||'—',d.first_s,d.latency??'—',d.frames,d.changes,d.bg_reports?d.bg_frames+' / '+d.bg_changes:'—',d.page_trials?[d.page_followed,d.page_observed,d.page_trials].join(' / '):'—',d.cut?(d.frames_at_cut===0?'断前无帧':d.resumed_s??'未恢复'):'—',d.longest_gap_s,d.decoded?d.decoderErrors:'—',d.errors+' / '+d.drops,d.file.slice(9,15)]){
+   const td=document.createElement('td');td.textContent=value??'未出帧';tr.append(td)
+  }
+  tr.tabIndex=0
+  tr.onkeydown=e=>{if(e.key==='Enter')tr.click()}
+  tr.onclick=()=>show(d,tr);$('body').append(tr);if(!i)tr.click()
+ })
+ document.querySelector('article').hidden=!rows.length
+}
+$('scenario').onchange=render;$('query').oninput=render;$('kind').onchange=render;render()
+</script></html>

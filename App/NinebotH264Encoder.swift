@@ -108,7 +108,7 @@ final class H264Encoder {
 
     init(width: Int, height: Int, fps: Int, bitrate: Int, prioritizeQuality: Bool = false,
          profileLevel: CFString = kVTProfileLevel_H264_Baseline_AutoLevel,
-         keyframeInterval: Int = 1,
+         keyframeInterval: Int = 1, softwareOnly: Bool = false,
          output: @escaping (Result<H264EncodedFrame, Error>) -> Void) throws {
         self.fps = fps
         self.prioritizeQuality = prioritizeQuality
@@ -139,7 +139,11 @@ final class H264Encoder {
         }
         // 不使用 kVTVideoEncoderSpecification_EnableLowLatencyRateControl：实测它把 SPS 改成
         // max_num_ref_frames=5 并带 VUI，与官方 iOS 码流（refs=1、无 VUI）不同，且手机端编码耗时没有下降
-        let (status, created) = create(nil)
+        var specification: CFDictionary?
+        if softwareOnly, #available(iOS 17.4, macOS 10.9, *) {
+            specification = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: false] as CFDictionary
+        }
+        let (status, created) = create(specification)
         guard status == noErr, let created else { throw H264EncoderError.create(status) }
         session = created
         do {

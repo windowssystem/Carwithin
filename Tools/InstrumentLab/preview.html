@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CarWithin · 仪表实测</title>
+<style>
+*{box-sizing:border-box} body{margin:auto;padding:4vh 4vw;max-width:1120px;background:#101519;color:#f2f6f8;font:16px -apple-system,BlinkMacSystemFont,sans-serif}
+header,section{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:26px;letter-spacing:-.3px} #state{color:#6be2bb} small,footer{color:#a6b8c1;font-size:14px}
+figure{margin:18px 0 26px;display:grid;place-items:center;background:#080b0e;border:1px solid #27343a;border-radius:16px;overflow:hidden;height:min(54vh,540px)}
+img{width:100%;height:100%;min-height:0;object-fit:contain} b{display:block;font:500 26px ui-monospace,monospace;margin-top:5px} section div{min-width:120px}
+footer{margin-top:24px;padding-top:18px;border-top:1px solid #35414a;line-height:1.8}
+</style>
+<header><small>CarWithin　/　Mac 模拟仪表</small><small id="time"></small></header>
+<header><h1 id="title">等待手机连接</h1><strong id="state"></strong></header>
+<figure><img alt="等待首帧" id="screen"></figure>
+<section id="numbers"></section>
+<footer id="note"></footer>
+<script>
+const el=id=>document.getElementById(id)
+async function refresh(){
+ try{
+  const d=await (await fetch('/status',{cache:'no-store'})).json()
+  el('title').textContent=d.name||'等待手机连接'
+  el('time').textContent=({active:'前台',background:'后台',inactive:'非活跃'}[d.phase]||'')+(d.protected?' · 数据受保护':'')+'　'+(d.t||0).toFixed(1)+' s'
+  el('state').textContent=d.status||''
+  const sec=n=>n==null?'—':n.toFixed(2)+' s'
+  el('numbers').replaceChildren(...Object.entries({'手机源帧':d.source,'Mac 解码帧':d.frames,'画面变化次数':d.changes,'距上帧':sec(d.decodeAge),'距上次变化':sec(d.changeAge),'解码错误':d.errors}).map(([a,b])=>{
+   let div=document.createElement('div'),v=document.createElement('b'),k=document.createElement('small')
+   v.textContent=b??'—'; k.textContent=a; div.append(k,v);return div
+  }))
+  if(d.frames) el('screen').src='/frame'
+  else el('screen').removeAttribute('src')
+  el('note').textContent='画面为最后一次成功解码的预览。内容按每秒最多 4 次采样，静态页面也可能长时间没有变化。'+(d.phoneAge>3?' 手机状态上报已中断。':'')
+ }catch{el('state').textContent='测试已结束或连接已断开'}
+ setTimeout(refresh,350)
+}
+refresh()
+</script></html>

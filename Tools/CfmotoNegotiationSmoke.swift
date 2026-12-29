@@ -47,6 +47,7 @@ func cfmotoNegotiationSmoke() throws {
     precondition(honda.replyPayload == Data([3, 0, 0, 0, 0xc0, 1, 0x80, 1]))
     let nwtMedia = try PxcConnection.captureConfiguration(body(1024, 608, 0), variant: .nwt150Pro2025)
     precondition(nwtMedia.size == .init(width: 1024, height: 608, fps: 30))
+    precondition(PxcConnection.Variant.nwt150Pro2025.skipsEasyConnDiscovery)
     let nwtAck = TailingProtocol.Control(command: 0x10040, identifier: 17, payload: Data(count: 52))
     let nwtReply = try PxcConnection.controlReplyFrame(to: nwtAck, variant: .nwt150Pro2025, payload: Data())
     let expectedNwtReply = try TailingProtocol.control(0x10041, identifier: 17)
@@ -59,6 +60,12 @@ func cfmotoNegotiationSmoke() throws {
     let clockReply = try PxcConnection.controlReplyFrame(to: clock, variant: .nwt150Pro2025, payload: clockPayload)
     let expectedClockReply = try TailingProtocol.control(0x10451, identifier: 18, payload: clockPayload)
     precondition(clockReply == expectedClockReply)
+    for (cmd, id) in [(UInt32(0x10000), UInt32(19)), (0x10630, 20), (0x10430, 21), (0x104a0, 22)] {
+        let req = TailingProtocol.Control(command: cmd, identifier: id, payload: Data())
+        let reply = try PxcConnection.controlReplyFrame(to: req, variant: .nwt150Pro2025, payload: Data())
+        let expected = try TailingProtocol.control(cmd + 1, identifier: id)
+        precondition(reply == expected)
+    }
     let standard = try PxcConnection.captureConfiguration(hondaBody)
     precondition(standard.replyPayload == Data([2, 0, 0, 0, 0xc0, 1, 0x80, 1, 1]))
     let ns125Body = body(800, 480, 0)
@@ -72,9 +79,15 @@ func cfmotoNegotiationSmoke() throws {
     // Anonymized 376-byte CONFIG_CAPTURE prefix for Sundiro Honda NS150GX (2025): 800x350, fps=0, encoder=2, ext=0.
     let ns150gxBody = Data([0x20, 0x03, 0x5e, 0x01, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]
         + Array(repeating: 0, count: 16) + Array(repeating: 0x41, count: 344))
-    let ns150gx = try PxcConnection.captureConfiguration(ns150gxBody, variant: .ns150gx25)
+    let ns150gx = try PxcConnection.captureConfiguration(
+        ns150gxBody, variant: .ns150gx25, replySize: .init(width: 800, height: 352, fps: 30))
     precondition(ns150gx.size == .init(width: 800, height: 350, fps: 30) && ns150gx.encoder == 2 && ns150gx.extensionFlag == 0)
-    precondition(ns150gx.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x5e, 1, 0]))
+    precondition(ns150gx.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x60, 1, 0]))
+    let alternate = try PxcConnection.captureConfiguration(
+        body(1024, 600), variant: .ns150gx25, replySize: .init(width: 800, height: 352, fps: 30))
+    precondition(alternate.replySize == nil && alternate.size.width == 1024 && alternate.size.height == 600)
+    let ns150gxDefault = try PxcConnection.captureConfiguration(ns150gxBody, variant: .ns150gx25)
+    precondition(ns150gxDefault.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x5e, 1, 0]))
     precondition(PxcConnection.Variant.ns150gx25.skipsEasyConnDiscovery && PxcConnection.Variant.ns150gx25.usesWakeProbe && PxcConnection.Variant.ns150gx25.respondsToEveryPull)
     let ns150gxTime = try TailingProtocol.object(try PxcConnection.timePayload(now: Date(timeIntervalSince1970: 1_700_000_000), timeZone: TimeZone(secondsFromGMT: 28_800)!))
     precondition((ns150gxTime["time"] as? Int64) == 1_700_000_000_000 || (ns150gxTime["time"] as? Int) == 1_700_000_000_000)
@@ -101,6 +114,7 @@ func cfmotoNegotiationSmoke() throws {
     precondition(mtxPortrait.size == .init(width: 448, height: 736, fps: 30) && mtxPortrait.encoder == 2 && mtxPortrait.extensionFlag == 0)
     precondition(mtxPortrait.replyPayload == Data([2, 0, 0, 0, 0xc0, 0x01, 0xe0, 0x02, 0]))
     precondition(PxcConnection.Variant.cfmoto800MTX.skipsEasyConnDiscovery && PxcConnection.Variant.cfmoto800MTX.sendsControlHeartbeat)
+    precondition(!PxcConnection.Variant.cfmoto800NK.skipsEasyConnDiscovery && PxcConnection.Variant.cfmoto800NK.sendsControlHeartbeat)
     precondition(!PxcConnection.Variant.standard.sendsControlHeartbeat && !PxcConnection.Variant.ns150la.sendsControlHeartbeat && !PxcConnection.Variant.ns150gx25.sendsControlHeartbeat)
     let mtxHD = try PxcConnection.captureConfiguration(body(720, 1280), variant: .cfmoto800MTX)
     precondition(mtxHD.size == .init(width: 720, height: 1280, fps: 30))
@@ -309,6 +323,227 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     print("PASS: NS150GX (2025) PXC handshake, 0x103b0 redaction, 9B 800x350 reply and pull-paced H.264")
 }
 
+func nwt150Pro2025Session(identity: TailingIdentity, touch: Bool = false) throws {
+    let address = "127.0.0.1"
+    let probe = try TailingSocket.listening(localIP: address, port: 10930)
+    defer { probe.close() }
+    let phone = TailingPhoneInfo(package: "net.easyconn.carman.neutral", versionCode: 18, model: "iPhone",
+                                 systemVersion: "18.0", width: 1024, height: 608, rotation: 1)
+    let capturedLogs = NS150GXBox<[String]>([])
+    let connection = PxcConnection(localIP: address, targetIP: address, phone: phone,
+                                   dashboard: "五羊本田 NWT150 Pro（2025 款）",
+                                   identityProvider: { identity }, discoversEasyConn: false,
+                                   variant: .nwt150Pro2025, acknowledgesChannelAuth: true,
+                                   instrumentTouchEnabled: touch, log: { line in capturedLogs.set(capturedLogs.get() + [line]) })
+    let snapshots = NS150GXBox<[[InstrumentTouchPoint]]>([])
+    connection.onTouch = { snapshots.set(snapshots.get() + [$0]) }
+    defer { connection.close() }
+    let started = DispatchSemaphore(value: 0)
+    let startError = NS150GXBox<Error?>(nil)
+    DispatchQueue.global().async {
+        defer { started.signal() }
+        do { try connection.start() }
+        catch { startError.set(error) }
+    }
+    func connect(_ port: UInt16) throws -> TailingSocket {
+        let socket = try TailingSocket.create()
+        try socket.connect(localIP: address, remoteIP: address, port: port)
+        return socket
+    }
+    func control(_ socket: TailingSocket, _ command: UInt32, identifier: UInt32, _ payload: Data = Data()) throws -> TailingProtocol.Control {
+        try socket.write(TailingProtocol.control(command, identifier: identifier, payload: payload))
+        return try TailingProtocol.readControl { try socket.readExactly($0, timeout: 2) }
+    }
+    func media(_ socket: TailingSocket, _ command: UInt16, token: UInt32 = 1, _ payload: Data = Data()) throws -> TailingProtocol.Auxiliary {
+        try socket.write(TailingProtocol.auxiliary(command, token: token, payload: payload))
+        return try TailingProtocol.readAuxiliary { try socket.readExactly($0, timeout: 2) }
+    }
+
+    let probeSocket = try acceptNS150GXProbe(probe, address: address)
+    defer { probeSocket.close() }
+    let probeReq = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
+    try ns150gxExpect(probeReq.command == 0x70000010, "NWT150 Pro 10930 probe command")
+    try probeSocket.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
+
+    let main = try connect(10922)
+    defer { main.close() }
+    let primaryAck = try control(main, 0x10000, identifier: 1)
+    try ns150gxExpect(primaryAck.command == 0x10001 && primaryAck.identifier == 1, "NWT150 Pro primary channel identifier echo")
+    let infoAck = try control(main, 0x10010, identifier: 2, try TailingProtocol.json([
+        "HUName": "NWT150-000000", "HUID": "CRCP-SIMULATED-NWT150", "channel": "66660766", "flavor": 65573
+    ]))
+    try ns150gxExpect(infoAck.command == 0x10011 && infoAck.identifier == 2, "NWT150 Pro clientInfo reply")
+    let advertised = try TailingProtocol.object(infoAck.payload)["supportScreenTouch"] as? Bool
+    try ns150gxExpect(advertised == (touch ? true : nil), "only advertise touch if requested")
+    let speedAck = try control(main, 0x10690, identifier: 3, try TailingProtocol.json(["usbSpeed": 0, "wifiSpeed": 0]))
+    try ns150gxExpect(speedAck.command == 0x10691 && speedAck.identifier == 3, "NWT150 Pro querySpeed ack")
+
+    let secondary = try connect(10922)
+    defer { secondary.close() }
+    let dataAck = try control(secondary, 0x20000, identifier: 4)
+    try ns150gxExpect(dataAck.command == 0x20001 && dataAck.identifier == 4, "NWT150 Pro secondary channel ack")
+
+    // Road log order: 0x103b0 arrives before 0x10040/0x10630/0x10450/0x102b0/0x10430/0x104a0 and blocks 10s if unacked.
+    let authAck = try control(secondary, 0x103b0, identifier: 5, try TailingProtocol.json([
+        "channel": "66660766", "client_set": "easy_conn", "password": "NWT-SECRET-CHANNEL-PWD"
+    ]))
+    try ns150gxExpect(authAck.command == 0x103b1 && authAck.identifier == 5 && authAck.payload.isEmpty, "NWT150 Pro 0x103b0 ack")
+    let capAck = try control(secondary, 0x10040, identifier: 6, try TailingProtocol.json(["maxNaviIcon": 80, "supportFunction": 0]))
+    try ns150gxExpect(capAck.command == 0x10041 && capAck.identifier == 6 && capAck.payload.isEmpty, "NWT150 Pro 0x10040 ack")
+    let weatherAck = try control(secondary, 0x10630, identifier: 7)
+    try ns150gxExpect(weatherAck.command == 0x10631 && weatherAck.identifier == 7 && weatherAck.payload.isEmpty, "NWT150 Pro 0x10630 ack")
+    let timeAck = try control(secondary, 0x10450, identifier: 8)
+    try ns150gxExpect(timeAck.command == 0x10451 && timeAck.identifier == 8, "NWT150 Pro 0x10450 time reply")
+    let timeJSON = try TailingProtocol.object(timeAck.payload)
+    try ns150gxExpect((timeJSON["dateTime"] as? String)?.isEmpty == false, "NWT150 Pro time JSON dateTime")
+
+    // 0x102b0 is a one-way tbox notification and must not emit 0x102b1 before 0x10431.
+    try secondary.write(TailingProtocol.control(0x102b0, identifier: 9, payload: try TailingProtocol.json(["tbox": ["sn": "(null)"]])))
+    let statusAck = try control(secondary, 0x10430, identifier: 10)
+    try ns150gxExpect(statusAck.command == 0x10431 && statusAck.identifier == 10 && statusAck.payload.isEmpty, "NWT150 Pro 0x10430 ack")
+    let updateAck = try control(secondary, 0x104a0, identifier: 11, try TailingProtocol.json([
+        "ctrlPort": 11026, "dataPort": 11025, "pwd": "NWT-UPDATE-SECRET-PWD"
+    ]))
+    try ns150gxExpect(updateAck.command == 0x104a1 && updateAck.identifier == 11 && updateAck.payload.isEmpty, "NWT150 Pro 0x104a0 ack")
+    let unknownEvenAck = try control(secondary, 0x10490, identifier: 12)
+    try ns150gxExpect(unknownEvenAck.command == 0x10491 && unknownEvenAck.identifier == 12 && unknownEvenAck.payload.isEmpty, "NWT150 Pro generic even command ack")
+
+    let aux = try connect(10921)
+    defer { aux.close() }
+    let configBody = Data([0x00, 0x04, 0x60, 0x02, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0,
+                           0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 1, 0, 0]
+        + Array(repeating: 0x41, count: 344))
+    let configAck = try media(aux, 16, token: 42, configBody)
+    try ns150gxExpect(configAck.command == 17 && configAck.token == 42 && configAck.payload == Data([2, 0, 0, 0, 0x00, 0x04, 0x60, 0x02, 1]),
+                      "NWT150 Pro 1024x608 9-byte media config reply")
+    let extendAck = try media(aux, 96, token: 43, Data(repeating: 0x42, count: 428))
+    try ns150gxExpect(extendAck.command == 97 && extendAck.token == 43, "NWT150 Pro configExtend reply")
+    let startAck = try media(aux, 112, token: 44)
+    try ns150gxExpect(startAck.command == 113 && startAck.token == 44, "NWT150 Pro dataStart reply")
+
+    let video = try connect(10920)
+    defer { video.close() }
+    try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "NWT150 Pro handshake completed")
+    if let error = startError.get() { throw error }
+    try ns150gxExpect(connection.mediaSize == .init(width: 1024, height: 608, fps: 30), "NWT150 Pro negotiated 1024x608@30")
+
+    // A subsequent version reply proves all preceding events on this socket were consumed.
+    for (action, pointer) in [(2, 7), (2, 9), (1, 7)] {
+        try aux.write(TailingProtocol.auxiliary(32, token: 70, payload:
+            Data([UInt8(action), 0, 0, 2, 48, 1, UInt8(pointer), 0]) + Data(count: 10)))
+    }
+    let barrier = try media(aux, 48, token: 71)
+    try ns150gxExpect(barrier.command == 49 && barrier.token == 71, "touch must not send a reply")
+    let received = snapshots.get()
+    try ns150gxExpect(received.map { $0.map(\.id) } == (touch ? [[7], [7, 9], [9]] : []), "touch snapshot order")
+    if touch {
+        try ns150gxExpect(received.first?.first?.x == 0.5 && received.first?.first?.y == 0.5, "negotiated canvas")
+    }
+    let sample = Data([0, 0, 0, 1, 0x27, 0x42, 0x00, 0x1f, 0, 0, 0, 1, 0x25, 0x88])
+    try video.write(TailingProtocol.auxiliary(114, token: 100))
+    try connection.waitForH264Request()
+    try connection.sendH264(sample, keyframe: true)
+    let header = try video.readExactly(4, timeout: 2)
+    try ns150gxExpect(Int(header.uint32LE(0)) == sample.count, "NWT150 Pro H.264 frame length")
+    try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "NWT150 Pro H.264 frame bytes")
+
+    // Periodic 60-second in-stream control polls observed on NWT150-B824F3.
+    let pollStatusAck = try control(secondary, 0x10430, identifier: 21)
+    let pollWeatherAck = try control(secondary, 0x10630, identifier: 22)
+    try ns150gxExpect(pollStatusAck.command == 0x10431 && pollStatusAck.identifier == 21
+                      && pollWeatherAck.command == 0x10631 && pollWeatherAck.identifier == 22,
+                      "NWT150 Pro periodic 0x10430/0x10630 polls acknowledged during streaming")
+    let logs = capturedLogs.get()
+    try ns150gxExpect(!logs.contains { $0.contains("NWT-SECRET-CHANNEL-PWD") || $0.contains("NWT-UPDATE-SECRET-PWD") },
+                      "NWT150 Pro redacts secrets in control logs")
+
+    video.close()
+    var detectedClose = false
+    for _ in 0..<20 {
+        do { try connection.checkHealth() }
+        catch { detectedClose = true; break }
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    try ns150gxExpect(detectedClose, "NWT150 Pro clean FIN on active video triggers immediate disconnect")
+    connection.close()
+    if touch { try ns150gxExpect(snapshots.get().last?.isEmpty == true, "disconnect must release touches") }
+    for port: UInt16 in [10920, 10921, 10922] {
+        let rebound = try TailingSocket.listening(localIP: address, port: port)
+        rebound.close()
+    }
+    print("PASS: 五羊本田 NWT150 Pro (2025) PXC 完整控制应答、轮询保活、FIN 断连感知与 1024×608 H.264 会话")
+}
+
+func nwt150Pro2025EarlyReverseConnectSession(identity: TailingIdentity) throws {
+    let address = "127.0.0.1"
+    let probe = try TailingSocket.listening(localIP: address, port: 10930)
+    var probeClosed = false
+    defer { if !probeClosed { probe.close() } }
+    let phone = TailingPhoneInfo(package: "net.easyconn.carman.neutral", versionCode: 28, model: "iPhone",
+                                 systemVersion: "18.0", width: 1024, height: 608, rotation: 1)
+    let connection = PxcConnection(localIP: address, targetIP: address, phone: phone,
+                                   dashboard: "五羊本田 NWT150 Pro（2025 款）",
+                                   identityProvider: { identity }, discoversEasyConn: false,
+                                   variant: .nwt150Pro2025, acknowledgesChannelAuth: true, log: { _ in })
+    defer { connection.close() }
+    let started = DispatchSemaphore(value: 0)
+    let startError = NS150GXBox<Error?>(nil)
+    DispatchQueue.global().async {
+        defer { started.signal() }
+        do { try connection.start() }
+        catch { startError.set(error) }
+    }
+    func connect(_ port: UInt16) throws -> TailingSocket {
+        let socket = try TailingSocket.create()
+        try socket.connect(localIP: address, remoteIP: address, port: port)
+        return socket
+    }
+    func control(_ socket: TailingSocket, _ command: UInt32, identifier: UInt32, _ payload: Data = Data()) throws -> TailingProtocol.Control {
+        try socket.write(TailingProtocol.control(command, identifier: identifier, payload: payload))
+        return try TailingProtocol.readControl { try socket.readExactly($0, timeout: 2) }
+    }
+
+    // Road-tested behavior: dashboard may close 10930 without 0x70000011, stop listening on 10930,
+    // and immediately connect back to 10922 to complete RSA identity exchange.
+    let probeSocket = try acceptNS150GXProbe(probe, address: address)
+    let probeReq = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
+    try ns150gxExpect(probeReq.command == 0x70000010, "NWT150 Pro early-close 10930 probe command")
+    probeSocket.close()
+    probe.close()
+    probeClosed = true
+
+    let main = try connect(10922)
+    defer { main.close() }
+    _ = try control(main, 0x10000, identifier: 1)
+    _ = try control(main, 0x10010, identifier: 2, try TailingProtocol.json([
+        "HUName": "NWT150-000000", "HUID": "CRCP-SIMULATED-NWT150", "channel": "66660766", "flavor": 65573
+    ]))
+    let secondary = try connect(10922)
+    defer { secondary.close() }
+    _ = try control(secondary, 0x20000, identifier: 3)
+    let weatherAck = try control(secondary, 0x10630, identifier: 4)
+    try ns150gxExpect(weatherAck.command == 0x10631 && weatherAck.identifier == 4, "NWT150 Pro 0x10631 during early reverse connect")
+
+    let aux = try connect(10921)
+    defer { aux.close() }
+    let configBody = Data([0x00, 0x04, 0x60, 0x02, 0, 0, 0, 0, 2, 0, 0, 0])
+    try aux.write(TailingProtocol.auxiliary(16, token: 1, payload: configBody))
+    _ = try TailingProtocol.readAuxiliary { try aux.readExactly($0, timeout: 2) }
+    try aux.write(TailingProtocol.auxiliary(112, token: 2))
+    _ = try TailingProtocol.readAuxiliary { try aux.readExactly($0, timeout: 2) }
+    let video = try connect(10920)
+    defer { video.close() }
+
+    try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "NWT150 Pro early reverse connect finished")
+    if let error = startError.get() { throw error }
+    connection.close()
+    for port: UInt16 in [10920, 10921, 10922] {
+        let rebound = try TailingSocket.listening(localIP: address, port: port)
+        rebound.close()
+    }
+    print("PASS: 五羊本田 NWT150 Pro (2025) 10930 早断开直接反连 10922 竞态恢复")
+}
+
 func pxcPullSession(identity: TailingIdentity, variant: PxcConnection.Variant) throws {
     let address = "127.0.0.1"
     let probe = try TailingSocket.listening(localIP: address, port: 10930)
@@ -425,6 +660,17 @@ func pxcPullSession(identity: TailingIdentity, variant: PxcConnection.Variant) t
         try ns150gxExpect(try connection.requestMirrorPage(), "NS125LA manual request")
         try checkFront()
         try ns150gxExpect(try !connection.requestMirrorPage(), "duplicate manual request")
+        video.close()
+        let deadline = Date().addingTimeInterval(1.5)
+        var lostVideo = false
+        while Date() < deadline {
+            do { try connection.checkHealth() }
+            catch let cause as TailingError { lostVideo = cause.isTransportInterruption; break }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        try ns150gxExpect(lostVideo, "NS125LA video EOF should wake session before pull timeout")
+        try ns150gxExpect(!TailingError.protocolFailure("rejected").isTransportInterruption, "no retry on rejection")
+        try ns150gxExpect(TailingError.system("write", EPIPE).isTransportInterruption, "retry broken pipe")
         connection.close()
         try ns150gxExpect(try !connection.requestMirrorPage(), "manual request after close")
         print("PASS: NS125LA manual mirror page, duplicate suppression and close")
@@ -433,15 +679,19 @@ func pxcPullSession(identity: TailingIdentity, variant: PxcConnection.Variant) t
     }
 }
 
-func cfmoto800MTXSession(identity: TailingIdentity) throws {
+func cfmotoCRCPSession(identity: TailingIdentity, variant: PxcConnection.Variant) throws {
+    let smallScreen = variant == .cfmoto800NK
+    let model = smallScreen ? "800NK" : "800MT-X"
+    let reportedSize = smallScreen ? (width: 800, height: 480) : (width: 460, height: 750)
+    let expectedSize = smallScreen ? (width: 800, height: 480) : (width: 448, height: 736)
     let address = "127.0.0.1"
     let probe = try TailingSocket.listening(localIP: address, port: 10930)
     defer { probe.close() }
     let logs = NS150GXBox<[String]>([])
     let phone = TailingPhoneInfo(package: "com.cfmoto.cfmotointernational", versionCode: 18, model: "iPhone",
-                                 systemVersion: "18.0", width: 672, height: 1104, rotation: 0)
-    let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "春风 800MT-X",
-                                   identityProvider: { identity }, discoversEasyConn: false, variant: .cfmoto800MTX,
+                                 systemVersion: "18.0", width: smallScreen ? 800 : 672, height: smallScreen ? 480 : 1104, rotation: 0)
+    let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "春风 \(model)",
+                                   identityProvider: { identity }, discoversEasyConn: false, variant: variant,
                                    heartbeatInterval: 0.25, log: { message in
                                        var current = logs.get()
                                        current.append(message)
@@ -466,7 +716,7 @@ func cfmoto800MTXSession(identity: TailingIdentity) throws {
         while true {
             let frame = try TailingProtocol.readControl { try socket.readExactly($0, timeout: 2) }
             if frame.command == 0x70000000 {
-                try ns150gxExpect(frame.payload.isEmpty, "800MT-X proactive heartbeat payload empty")
+                try ns150gxExpect(frame.payload.isEmpty, "\(model) proactive heartbeat payload empty")
                 if isMain { sawMainHeartbeat = true } else { sawSecondaryHeartbeat = true }
                 continue
             }
@@ -485,33 +735,33 @@ func cfmoto800MTXSession(identity: TailingIdentity) throws {
     let probeSocket = try acceptNS150GXProbe(probe, address: address)
     defer { probeSocket.close() }
     let probeReq = try TailingProtocol.readControl { try probeSocket.readExactly($0, timeout: 2) }
-    try ns150gxExpect(probeReq.command == 0x70000010, "800MT-X 10930 probe command")
+    try ns150gxExpect(probeReq.command == 0x70000010, "\(model) 10930 probe command")
     try probeSocket.write(TailingProtocol.control(0x70000011, payload: TailingProtocol.json(["status": true])))
 
     let main = try connect(10922)
     defer { main.close() }
-    try ns150gxExpect(try control(main, isMain: true, 0x10000).command == 0x10001, "800MT-X primary channel")
+    try ns150gxExpect(try control(main, isMain: true, 0x10000).command == 0x10001, "\(model) primary channel")
     let infoAck = try control(main, isMain: true, 0x10010, try TailingProtocol.json([
-        "HUName": "CFMOTO-800MTX", "HUID": "CRCP-SIMULATED-HUID", "channel": "66660732",
+        "HUName": "CFMOTO-\(model)", "HUID": "CRCP-SIMULATED-HUID", "channel": smallScreen ? "66660703" : "66660732",
         "flavor": 65536, "supportFunction": 128
     ]))
-    try ns150gxExpect(infoAck.command == 0x10011, "800MT-X clientInfo reply")
+    try ns150gxExpect(infoAck.command == 0x10011, "\(model) clientInfo reply")
     let infoJSON = try TailingProtocol.object(infoAck.payload)
-    try ns150gxExpect((infoJSON["supportFunction"] as? Int) == 128, "800MT-X supportFunction 128")
-    try ns150gxExpect((infoJSON["supportSyncCorrectTime"] as? Bool) == false, "800MT-X supportSyncCorrectTime false")
-    try ns150gxExpect((infoJSON["phoneOs"] as? String) == "iOS", "800MT-X phoneOs iOS")
-    try ns150gxExpect(infoJSON["supportScreenTouch"] == nil, "800MT-X does not advertise touch")
+    try ns150gxExpect((infoJSON["supportFunction"] as? Int) == 128, "\(model) supportFunction 128")
+    try ns150gxExpect((infoJSON["supportSyncCorrectTime"] as? Bool) == false, "\(model) supportSyncCorrectTime false")
+    try ns150gxExpect((infoJSON["phoneOs"] as? String) == "iOS", "\(model) phoneOs iOS")
+    try ns150gxExpect(infoJSON["supportScreenTouch"] == nil, "\(model) does not advertise touch")
 
     let secondary = try connect(10922)
     defer { secondary.close() }
-    try ns150gxExpect(try control(secondary, isMain: false, 0x20000).command == 0x20001, "800MT-X secondary channel")
+    try ns150gxExpect(try control(secondary, isMain: false, 0x20000).command == 0x20001, "\(model) secondary channel")
 
     let snAck = try control(secondary, isMain: false, 0x103e0, try TailingProtocol.json(["sn": "TEST800MTX"]))
-    try ns150gxExpect(snAck.command == 0x103e1, "800MT-X CHECK_SN ack")
+    try ns150gxExpect(snAck.command == 0x103e1, "\(model) CHECK_SN ack")
     let snResult = try readNonHeartbeat(secondary, isMain: false)
-    try ns150gxExpect(snResult.command == 0x201c0, "800MT-X CHECK_SN_RESULT")
+    try ns150gxExpect(snResult.command == 0x201c0, "\(model) CHECK_SN_RESULT")
     let snJSON = try TailingProtocol.object(snResult.payload)
-    try ns150gxExpect((snJSON["isOk"] as? Bool) == true && (snJSON["client_set"] as? String) == "easy_conn", "800MT-X SN result")
+    try ns150gxExpect((snJSON["isOk"] as? Bool) == true && (snJSON["client_set"] as? String) == "easy_conn", "\(model) SN result")
     try secondary.write(TailingProtocol.control(0x201c1))
 
     for (cmd, body) in [(UInt32(0x10780), Data("{\"log\":\"ok\"}".utf8)),
@@ -519,64 +769,67 @@ func cfmoto800MTXSession(identity: TailingIdentity) throws {
                         (UInt32(0x10020), Data("{\"music\":1}".utf8)),
                         (UInt32(0x104a0), Data("{}".utf8))] {
         let ack = try control(secondary, isMain: false, cmd, body)
-        try ns150gxExpect(ack.command == cmd &+ 1 && ack.payload.isEmpty, "800MT-X notify ack for 0x\(String(cmd, radix: 16))")
+        try ns150gxExpect(ack.command == cmd &+ 1 && ack.payload.isEmpty, "\(model) notify ack for 0x\(String(cmd, radix: 16))")
     }
 
     var validTime = Data(repeating: 0, count: 16)
     validTime[0] = 0xfe; validTime[1] = 0xff; validTime[8] = 1
     validTime.append(contentsOf: "2026-12-06 11:30:00.123000000".utf8)
     let timeSyncEcho = try control(secondary, isMain: false, 0x10600, validTime)
-    try ns150gxExpect(timeSyncEcho.command == 0x10601 && timeSyncEcho.payload == validTime, "800MT-X HU_TIME_SYNC echoes valid bike stamp")
+    try ns150gxExpect(timeSyncEcho.command == 0x10601 && timeSyncEcho.payload == validTime, "\(model) HU_TIME_SYNC echoes valid bike stamp")
 
     var epochTime = Data(repeating: 0, count: 16)
     epochTime.append(contentsOf: "1970-01-01 00:00:05.000000000".utf8)
     let timeSyncPhone = try control(secondary, isMain: false, 0x10600, epochTime)
-    try ns150gxExpect(timeSyncPhone.command == 0x10601 && timeSyncPhone.payload.count == 45, "800MT-X HU_TIME_SYNC 1970 fallback length")
+    try ns150gxExpect(timeSyncPhone.command == 0x10601 && timeSyncPhone.payload.count == 45, "\(model) HU_TIME_SYNC 1970 fallback length")
     let fallbackStamp = String(decoding: timeSyncPhone.payload[16..<45], as: UTF8.self)
-    try ns150gxExpect(!fallbackStamp.hasPrefix("1970") && fallbackStamp.contains(":"), "800MT-X HU_TIME_SYNC 1970 replaced by phone time")
+    try ns150gxExpect(!fallbackStamp.hasPrefix("1970") && fallbackStamp.contains(":"), "\(model) HU_TIME_SYNC 1970 replaced by phone time")
 
     let queryTime = try control(secondary, isMain: false, 0x10450)
-    try ns150gxExpect(queryTime.command == 0x10451, "800MT-X HU_QUERY_TIME reply")
+    try ns150gxExpect(queryTime.command == 0x10451, "\(model) HU_QUERY_TIME reply")
     let queryTimeJSON = try TailingProtocol.object(queryTime.payload)
-    try ns150gxExpect((queryTimeJSON["dateTime"] as? String)?.isEmpty == false, "800MT-X HU_QUERY_TIME JSON dateTime")
+    try ns150gxExpect((queryTimeJSON["dateTime"] as? String)?.isEmpty == false, "\(model) HU_QUERY_TIME JSON dateTime")
 
     let aux = try connect(10921)
     defer { aux.close() }
     var configBody = Data()
-    configBody.appendLE(UInt16(460)); configBody.appendLE(UInt16(750))
+    configBody.appendLE(UInt16(reportedSize.width)); configBody.appendLE(UInt16(reportedSize.height))
     configBody.appendLE(UInt32(0)); configBody.appendLE(UInt32(2))
     configBody.append(Data(repeating: 0, count: 17) + Data([0]))
     let configAck = try media(aux, 16, token: 42, configBody)
-    try ns150gxExpect(configAck.command == 17 && configAck.token == 42 && configAck.payload == Data([2, 0, 0, 0, 0xc0, 0x01, 0xe0, 0x02, 0]),
-                      "800MT-X 460x750->448x736 9B capture reply")
+    var expectedReply = Data([2, 0, 0, 0])
+    expectedReply.appendLE(UInt16(expectedSize.width)); expectedReply.appendLE(UInt16(expectedSize.height))
+    expectedReply.append(0)
+    try ns150gxExpect(configAck.command == 17 && configAck.token == 42 && configAck.payload == expectedReply,
+                      "\(model) 9B capture reply")
     let startAck = try media(aux, 112, token: 43)
-    try ns150gxExpect(startAck.command == 113 && startAck.token == 43, "800MT-X media dataStart reply")
+    try ns150gxExpect(startAck.command == 113 && startAck.token == 43, "\(model) media dataStart reply")
 
     let video = try connect(10920)
     defer { video.close() }
-    try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "800MT-X handshake completed")
+    try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "\(model) handshake completed")
     if let error = startError.get() { throw error }
-    try ns150gxExpect(connection.mediaSize == .init(width: 448, height: 736, fps: 30), "800MT-X negotiated 448x736@30")
+    try ns150gxExpect(connection.mediaSize == .init(width: expectedSize.width, height: expectedSize.height, fps: 30), "\(model) negotiated canvas")
 
     let sample = Data([0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1e, 0, 0, 0, 1, 0x65, 0x88])
     try video.write(TailingProtocol.auxiliary(114, token: 101))
     try connection.waitForH264Request()
     try connection.sendH264(sample, keyframe: true)
     let header = try video.readExactly(4, timeout: 2)
-    try ns150gxExpect(Int(header.uint32LE(0)) == sample.count, "800MT-X H.264 frame length")
-    try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "800MT-X H.264 frame bytes")
+    try ns150gxExpect(Int(header.uint32LE(0)) == sample.count, "\(model) H.264 frame length")
+    try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "\(model) H.264 frame bytes")
 
     if !sawMainHeartbeat {
         let hb = try TailingProtocol.readControl { try main.readExactly($0, timeout: 2) }
-        try ns150gxExpect(hb.command == 0x70000000 && hb.payload.isEmpty, "800MT-X proactive CAR_CTRL heartbeat")
+        try ns150gxExpect(hb.command == 0x70000000 && hb.payload.isEmpty, "\(model) proactive CAR_CTRL heartbeat")
         sawMainHeartbeat = true
     }
     if !sawSecondaryHeartbeat {
         let hb = try TailingProtocol.readControl { try secondary.readExactly($0, timeout: 2) }
-        try ns150gxExpect(hb.command == 0x70000000 && hb.payload.isEmpty, "800MT-X proactive CAR_DATA heartbeat")
+        try ns150gxExpect(hb.command == 0x70000000 && hb.payload.isEmpty, "\(model) proactive CAR_DATA heartbeat")
         sawSecondaryHeartbeat = true
     }
-    try ns150gxExpect(sawMainHeartbeat && sawSecondaryHeartbeat, "800MT-X dual-channel heartbeats active")
+    try ns150gxExpect(sawMainHeartbeat && sawSecondaryHeartbeat, "\(model) dual-channel heartbeats active")
     try main.write(TailingProtocol.control(0x70000001))
     try secondary.write(TailingProtocol.control(0x70000001))
     Thread.sleep(forTimeInterval: 0.05)
@@ -592,11 +845,11 @@ func cfmoto800MTXSession(identity: TailingIdentity) throws {
         catch { detectedClose = true; break }
         Thread.sleep(forTimeInterval: 0.05)
     }
-    try ns150gxExpect(detectedClose, "800MT-X clean FIN on active video triggers disconnect")
+    try ns150gxExpect(detectedClose, "\(model) clean FIN on active video triggers disconnect")
     connection.close()
     for port: UInt16 in [10920, 10921, 10922] {
         let rebound = try TailingSocket.listening(localIP: address, port: port)
         rebound.close()
     }
-    print("PASS: 春风 800MT-X 握手、双通道主动心跳、0x104a0/ACK 静默处理、460×750→448×736 协商、H.264 拉帧与断连感知")
+    print("PASS: 春风 \(model) 握手、双通道主动心跳、\(expectedSize.width)×\(expectedSize.height) 协商、H.264 拉帧与断连感知")
 }

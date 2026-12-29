@@ -505,7 +505,11 @@ enum Zeeho62Legacy {
                 if !condition.wait(until: deadline) { throw TailingError.timeout("媒体会话未就绪，请退出官方投屏并重新开启仪表投屏") }
             }
             try checkLocked()
+            #if DEBUG
+            if InstrumentLab.current == nil { UserDefaults.standard.set(targetIP, forKey: TailingDiscovery.savedAddressKey) }
+            #else
             UserDefaults.standard.set(targetIP, forKey: TailingDiscovery.savedAddressKey)
+            #endif
             log("\(dashboard) 媒体协商完成，等待仪表逐帧请求")
         }
 

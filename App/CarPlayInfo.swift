@@ -29,9 +29,9 @@ enum CarPlayInfo {
     }
 
     static func build(_ config: ReceiverConfiguration) -> [String: Any] {
-        let drawn = config.viewArea.rect(width: config.width, height: config.height)
-        let area: [String: Any] = ["widthPixels": drawn.width, "heightPixels": drawn.height,
-                                   "originXPixels": drawn.x, "originYPixels": drawn.y]
+        let drawn = config.dashboardLayout.carPlay
+        let area: [String: Any] = ["widthPixels": Int(drawn.width), "heightPixels": Int(drawn.height),
+                                   "originXPixels": Int(drawn.minX), "originYPixels": Int(drawn.minY)]
         var view: [String: Any]
         if config.viewArea.safeAreaOnly && !config.viewArea.isFull {
             view = ["widthPixels": config.width, "heightPixels": config.height,
@@ -46,7 +46,9 @@ enum CarPlayInfo {
             view["safeArea"] = safe
         }
         let widthPhysical = config.widthPhysicalMM
-        let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / Double(config.width)).rounded()))
+        // NWT150 Pro 2025 instrument aspect correction from issue #421.
+        let ratio = config.motorcycleProfile == .nwt150Pro2025 ? 1.08 : 1.0
+        let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / (Double(config.width) * ratio)).rounded()))
         let display: [String: Any] = ["uuid": displayID, "type": 110, "maxFPS": sanitizedFPS(config.maxFPS),
             "widthPixels": config.width, "heightPixels": config.height,
             "widthPhysical": widthPhysical, "heightPhysical": heightPhysical,

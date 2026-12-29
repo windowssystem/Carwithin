@@ -60,4 +60,16 @@ class LocalCarLifeHostTest {
         assertEquals(true, LocalCarLifeHost.XIAOMI.defersChannels)
         assertEquals(true, LocalCarLifeHost.XIAOMI.officialDeviceInfo)
     }
+
+    @Test
+    fun exactCanvasIsDeclaredPerHostRatherThanHardcodedAtCallSite() {
+        // Downstream Baidu component maps a custom canvas back to 16:9 unless the option is sent.
+        assertEquals(true, LocalCarLifeHost.BAIDU_CARLIFE.keepExactCanvas)
+        assertEquals(true, LocalCarLifeHost.OPPO.keepExactCanvas)
+        // Unverified hosts keep their previous behaviour; Xiaomi is covered by officialDeviceInfo.
+        assertEquals(false, LocalCarLifeHost.VIVO_JOVI.keepExactCanvas)
+        assertEquals(false, LocalCarLifeHost.HONOR.keepExactCanvas)
+        assertEquals(false, LocalCarLifeHost.XIAOMI.keepExactCanvas)
+        assertEquals(true, LocalCarLifeHost.XIAOMI.officialDeviceInfo)
+    }
 }

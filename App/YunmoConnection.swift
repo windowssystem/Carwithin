@@ -13,9 +13,12 @@ final class YunmoConnection: @unchecked Sendable {
     private var acked: Int64 = -1
     private var lastAck = ProcessInfo.processInfo.systemUptime
     private let kove625X: Bool
+    private let sym: Bool
+    private var window: Int64 { sym ? 3 : 2 }
     private let log: (String) -> Void
-    init(kove625X: Bool = false, log: @escaping (String) -> Void) {
+    init(kove625X: Bool = false, sym: Bool = false, log: @escaping (String) -> Void) {
         self.kove625X = kove625X
+        self.sym = sym
         self.log = log
     }
     func start(local: String, target: String) throws -> (Int, Int) {
@@ -30,8 +33,10 @@ final class YunmoConnection: @unchecked Sendable {
             DispatchQueue.global(qos: .userInitiated).async { [self] in receive(sock) }
             try sock.write(YunmoProtocol.simple(0xb0, Data([1, 0, 1])))
             // The dash may report dimensions only after the display mode has been requested.
-            for _ in 0..<3 {
+            // SYM 26 款只请求一次模式，以 32/33 尺寸响应为准。
+            for _ in 0..<(sym ? 1 : 3) {
                 try sock.write(YunmoProtocol.simple(0xa0, Data([6])))
+                if sym { break }
                 condition.lock()
                 let deadline = Date().addingTimeInterval(2)
                 while !closed && error == nil && !confirmed { if !condition.wait(until: deadline) { break } }
@@ -40,17 +45,17 @@ final class YunmoConnection: @unchecked Sendable {
                 if done { break }
             }
             condition.lock(); defer { condition.unlock() }
-            let deadline = Date().addingTimeInterval(3)
+            let deadline = Date().addingTimeInterval(sym ? 6 : 3)
             while !closed && error == nil && size == nil { if !condition.wait(until: deadline) { break } }
             try checkLocked()
             log("Yunmo handshake state modeConfirmed=\(confirmed) dimensions=\(size.map { "\($0.0)×\($0.1)" } ?? "missing")")
-            guard let size, confirmed || kove625X else {
+            guard let size, confirmed || kove625X || sym else {
                 throw TailingError.timeout("Yunmo 仪表未确认显示模式或尺寸，请确认仪表处于互联页面")
             }
             if !confirmed {
-                log("Yunmo 625X 未收到显示模式确认，按仪表报告的 \(size.0)×\(size.1) 尝试发送 JPEG")
+                log("Yunmo 未收到显示模式确认，按仪表报告的 \(size.0)×\(size.1) 尝试发送 JPEG")
             }
-            log("Yunmo 协商 \(size.0)×\(size.1)，JPEG，发送窗口2")
+            log("Yunmo 协商 \(size.0)×\(size.1)，JPEG，发送窗口\(window)")
             return size
         } catch { close(); throw error }
     }
@@ -94,7 +99,7 @@ final class YunmoConnection: @unchecked Sendable {
     func waitWritable() throws {
         condition.lock(); defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(6)
-        while !closed && error == nil && sent - acked >= 2 {
+        while !closed && error == nil && sent - acked >= window {
             if !condition.wait(until: deadline) { throw TailingError.timeout("Yunmo 等待图片确认") }
         }
         try checkLocked()
@@ -102,7 +107,7 @@ final class YunmoConnection: @unchecked Sendable {
     private func reserve() throws -> (TailingSocket, UInt32) {
         condition.lock(); defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(6)
-        while !closed && error == nil && sent - acked >= 2 {
+        while !closed && error == nil && sent - acked >= window {
             if !condition.wait(until: deadline) { throw TailingError.timeout("Yunmo 等待图片确认") }
         }
         try checkLocked()

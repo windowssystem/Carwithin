@@ -90,6 +90,8 @@ struct ZeehoBMSOutputSmoke {
         let source = try sourceFrame(size)
         let output = ZeehoOutput()
         defer { output.stop() }
+        let connected = DispatchSemaphore(value: 0)
+        let interrupted = DispatchSemaphore(value: 0)
         var config = ANTBMSCardConfiguration(); config.position = .topRight
         if preloaded { output.setBMSOverlay(try overlay(red: true), configuration: config) }
         output.start(localAddress: "127.0.0.1", targetAddress: "127.0.0.1", profile: profile,
@@ -97,7 +99,9 @@ struct ZeehoBMSOutputSmoke {
             phone: .init(package: "test", versionCode: 1, model: "test", systemVersion: "test",
                 width: size.width, height: size.height, rotation: 1),
             onState: { _ in }, onLog: { capture.log($0) },
-            requestKeyframe: { output.append(source, codec: .h264, keyframe: true) })
+            requestKeyframe: { output.append(source, codec: .h264, keyframe: true) },
+            onConnectionChanged: { ($0 ? connected : interrupted).signal() })
+        precondition(connected.wait(timeout: .now() + 2) == .success)
         output.append(source, codec: .h264, keyframe: true)
         if !preloaded {
             _ = try capture.frame { try blue($0, at: CGPoint(x: size.width - 60, y: size.height - 20)) }
@@ -118,6 +122,13 @@ struct ZeehoBMSOutputSmoke {
         }
         output.setBMSOverlay(nil, configuration: config)
         _ = try capture.frame { try blue($0, at: CGPoint(x: 60, y: 20)) }
+        if profile == .zeehoAE2 {
+            capture.close()
+            precondition(interrupted.wait(timeout: .now() + 2) == .success, "Lost AE2 transport did not trigger recovery")
+        } else {
+            output.stop()
+            precondition(interrupted.wait(timeout: .now() + 0.1) == .timedOut, "Intentional stop triggered recovery")
+        }
     }
     static func sourceFrame(_ size: InstrumentFrameSize) throws -> Data {
         var buffer: CVPixelBuffer?

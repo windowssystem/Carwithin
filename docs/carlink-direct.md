@@ -11,6 +11,12 @@ CarWithin 在 iPhone 内运行 CarLink 发送端，从本机 CarPlay 输出 H.26
 
 车机需要在现有 Wi-Fi 链路上开放 CarLink 会话。若连接报错误 61，请检查 iPhone 访问的车机地址是否开放配对端口 TCP 57209。MiAuto v0.1.3 的侧载版依赖 Wi-Fi Direct 建链。它可以显示 PIN 并广播，同时拒绝普通 Wi-Fi 接口上的配对连接。
 
+## 原厂车机（实验）
+
+在「CarLink（实验）」的输出设置中选择「蓝牙搜索并连接车机」。停车后打开车机的 CarLink 页面，选择扫描结果，按提示使用车机显示的配对码。拿到车机回复的网络参数后，加入该 Wi-Fi，再回到 App 确认继续。开发签名没有自动加入热点权限时可以从系统设置手动加入。
+
+实验路径使用 1280×640 H.264 画面，声音走 iPhone 或车机蓝牙。连接、配对、出画、触控和断线回连需要分开验收。此路径参考了[启源 A07 适配工程](https://github.com/GongYuanQiang/CarWithin-A07-Adaptation)。
+
 ## 本地构建
 
 安装 [Rust 工具链](https://rustup.rs/)，在仓库根目录执行：
@@ -18,6 +24,8 @@ CarWithin 在 iPhone 内运行 CarLink 发送端，从本机 CarPlay 输出 H.26
 ```sh
 rustup target add aarch64-apple-ios
 bash Tools/build_carlink_direct.sh
+# 需要构建原厂车机实验路径时执行
+bash Tools/build_carlink_vehicle.sh
 ```
 
 脚本下载固定版本的 OpenXPlay-Stream 源码并构建 iPhone arm64 静态库。之后用 Xcode 构建普通 iOS 目标，工程会自动读取本地生成的配置。没有生成静态库时，其他输出模式可以正常构建，直连入口会提示当前构建缺少组件。模拟器构建不包含该库。

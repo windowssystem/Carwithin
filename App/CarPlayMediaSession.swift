@@ -4,7 +4,46 @@ import Foundation
 import CryptoKit
 import AVFoundation
 
+/// Runs on the receiver queue. Only count the stream actually passed to external outputs.
+/// A static map may legitimately be quiet. Bound requests and never restart the session here.
+struct BackgroundVideoProgress {
+    private(set) var lastFrame: TimeInterval?
+    private(set) var map = false
+    private(set) var attempts = 0
+    private var nextCheck: TimeInterval = .infinity
+    private var awaitingFrame = false
+
+    mutating func begin(now: TimeInterval) {
+        attempts = 0
+        nextCheck = now + 5
+        awaitingFrame = false
+    }
+
+    mutating func end() {
+        nextCheck = .infinity
+        awaitingFrame = false
+    }
+
+    mutating func received(map: Bool, now: TimeInterval) -> Bool {
+        let resumed = awaitingFrame && self.map == map
+        self.map = map
+        lastFrame = now
+        awaitingFrame = false
+        return resumed
+    }
+
+    mutating func needsKeyFrame(map: Bool, now: TimeInterval) -> Bool {
+        guard attempts < 3, now >= nextCheck, let lastFrame, now - lastFrame >= 5,
+              self.map == map else { return false }
+        attempts += 1
+        nextCheck = now + (attempts == 1 ? 10 : 20)
+        awaitingFrame = true
+        return true
+    }
+}
+
 final class CarPlayMediaSession {
+    var projectedVideo = BackgroundVideoProgress()
     /// Shared by media instances on one pair-verified RTSP connection, including full TEARDOWN.
     final class VerifiedMediaStreams {
         enum Refusal: Error { case reusedID, exhausted }
@@ -35,6 +74,9 @@ final class CarPlayMediaSession {
     private var mapConnection: MediaTCPConnection?
     private var mapID: UInt64?
     private var lastMapRequest = -Double.infinity
+    // Only the 450RR H.264 receiver opts in. Nil epoch means this output no longer accepts input.
+    var koveMapInputEpoch: (() -> UInt64?)?
+    private var mapRetry: (epoch: UInt64, timer: DispatchSourceTimer)?
     var browserScreens: BrowserScreenRouter?
     var onResumeBrowserMain: (() -> Void)?
     private var videoListener: MediaTCPListener?
@@ -170,6 +212,7 @@ final class CarPlayMediaSession {
                 for unit in try screen.append(bytes) {
                     self.browserScreens?.receive(unit, codec: screen.codec, map: true)
                 }
+                if self.mapRetry != nil, self.browserScreens?.needsMapOpening == false { self.cancelMapRetry() }
             }
             connection.onClose = { [weak self, weak connection] _ in
                 guard let self, let connection, self.mapConnection === connection else { return }
@@ -177,26 +220,77 @@ final class CarPlayMediaSession {
             }
             connection.start()
             self.onLog?("副屏 111 已连接，等待地图关键帧")
-            for delay in [1, 3, 6] {
-                self.queue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self, weak connection] in
-                    guard let self, let connection, self.mapConnection === connection,
-                          self.browserScreens?.showingMap == false else { return }
-                    self.requestMapKeyFrame()
-                }
-            }
+            if self.koveMapInputEpoch != nil { self.startMapRetryIfNeeded() }
+            else { self.retryMapOpening(on: connection) }
         }
         return listener.port
     }
 
-    func requestMapKeyFrame() {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard mapConnection != nil, now - lastMapRequest >= 0.5 else { return }
-        if sendCommand(["type": "forceKeyFrame", "params": ["uuid": Self.mapUUID]], label: "副屏关键帧") {
-            lastMapRequest = now
+    private func retryMapOpening(on connection: MediaTCPConnection) {
+        for delay in [1, 3, 6] {
+            queue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self, weak connection] in
+                guard let self, let connection, self.mapConnection === connection,
+                      self.browserScreens?.showingMap == false else { return }
+                self.requestMapKeyFrame()
+            }
         }
     }
 
+    private func cancelMapRetry() {
+        mapRetry?.timer.cancel()
+        mapRetry = nil
+    }
+
+    // A single timer per active instrument pair. Schedule from the last tick so app
+    // suspension never produces a burst of overdue commands on resume.
+    private func startMapRetryIfNeeded() {
+        guard videoSourceActive, let connection = mapConnection, hasEventChannel,
+              browserScreens?.needsMapOpening == true, let epoch = koveMapInputEpoch?(),
+              mapRetry?.epoch != epoch else { return }
+        // The previous pair's last request must not throttle this handshake's first one.
+        if mapRetry != nil { lastMapRequest = -.infinity }
+        cancelMapRetry()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        mapRetry = (epoch, timer)
+        // Immediate, then at 1, 3, 6, 10, 15, 20 seconds, then every 10 seconds.
+        var gaps = [2, 3, 4, 5, 5].makeIterator()
+        timer.setEventHandler { [weak self, weak connection] in
+            guard let self, let connection, self.mapConnection === connection,
+                  let retry = self.mapRetry, retry.epoch == epoch else { return }
+            guard self.videoSourceActive, self.hasEventChannel, self.koveMapInputEpoch?() == epoch,
+                  self.browserScreens?.needsMapOpening == true else {
+                self.cancelMapRetry()
+                return
+            }
+            retry.timer.schedule(deadline: .now() + .seconds(gaps.next() ?? 10))
+            self.requestMapKeyFrame()
+        }
+        timer.schedule(deadline: .now() + .seconds(1))
+        timer.resume()
+        requestMapKeyFrame()
+    }
+
+    /// A decoder tied to 110 may start after 111's only configuration and opening IDR.
+    /// Keep 111 selected while waiting for a fresh picture from that display.
+    @discardableResult func recoverMapIfSelected() -> Bool {
+        guard videoSourceActive, mapConnection != nil, let router = browserScreens,
+              koveMapInputEpoch?() != nil else { return false }
+        if router.beginMapOpening() { onLog?("副屏 111 等待新的地图关键帧") }
+        startMapRetryIfNeeded()
+        // While 111 has not produced any picture, keep 110's fallback recovery too.
+        return router.showingMap
+    }
+
+    @discardableResult func requestMapKeyFrame() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard mapConnection != nil, now - lastMapRequest >= 0.5,
+              sendCommand(["type": "forceKeyFrame", "params": ["uuid": Self.mapUUID]], label: "副屏关键帧") else { return false }
+        lastMapRequest = now
+        return true
+    }
+
     private func stopMap(resume: Bool = true) {
+        cancelMapRetry()
         let connection = mapConnection, listener = mapListener
         mapConnection = nil; mapListener = nil; mapID = nil; lastMapRequest = -.infinity
         connection?.stop(); listener?.stop()
@@ -266,6 +360,7 @@ final class CarPlayMediaSession {
         onStartupMilestone?(.videoTCP)
         videoSourceActive = true
         onVideoSourceState?(sourceID, true)
+        if koveMapInputEpoch != nil { recoverMapIfSelected() }
         connection.onBytes = { [weak self, weak connection] bytes in
             guard let self, let connection, self.video === connection else { return }
             self.videoBytes += bytes.count
@@ -335,12 +430,15 @@ final class CarPlayMediaSession {
         }
         connection.onClose = { [weak self, weak connection] _ in
             guard let self, self.verifiedStreams == nil || self.event === connection else { return }
+            self.cancelMapRetry()
             self.event = nil; self.eventCipher = nil; self.onLog?(CWL("事件通道已关闭"))
         }
         connection.start()
         flushNightMode()
+        if koveMapInputEpoch != nil { startMapRetryIfNeeded() }
         armFirstVideoRecovery()
     }
+    var hasProjectedVideoConnection: Bool { browserScreens?.showingMap == true ? mapConnection != nil : video != nil }
     var hasEventChannel: Bool { event != nil && eventCipher != nil }
     /// Full multitouch state: every slot is reported each time; missing slots report up.
     func touch(_ contacts: [CarPlayInfo.TouchContact]) {
@@ -388,7 +486,7 @@ final class CarPlayMediaSession {
         } catch {
             onLog?(CWL("{1}写入失败：{2}", [String(describing: label), String(describing: error)]))
             event.stop()
-            if verifiedStreams != nil { self.event = nil; self.eventCipher = nil }
+            if verifiedStreams != nil { cancelMapRetry(); self.event = nil; self.eventCipher = nil }
             return false
         }
     }
@@ -419,6 +517,8 @@ final class CarPlayMediaSession {
         return false
     }
     private func stopVideoSource() {
+        cancelMapRetry()
+        if koveMapInputEpoch != nil { lastMapRequest = -.infinity }
         browserScreens?.endMain()
         let sourceID = videoSourceID, wasActive = videoSourceActive
         let oldVideo = video, oldListener = videoListener
@@ -440,15 +540,25 @@ final class BrowserScreenRouter {
     private var main = VideoParameterSets(codec: .h264)
     private var secondary = VideoParameterSets(codec: .h264)
     private var source: Bool?
+    private var pendingMapOpening = false
     var showingMap: Bool { source == true }
+    var needsMapOpening: Bool { !showingMap || pendingMapOpening }
     init(output: @escaping Output) { self.output = output }
 
+    func beginMapOpening() -> Bool {
+        guard showingMap, !pendingMapOpening else { return false }
+        pendingMapOpening = true
+        return true
+    }
+
     func endMain() {
+        pendingMapOpening = false
         main = VideoParameterSets(codec: .h264)
         if !showingMap { source = nil }
     }
 
     @discardableResult func endMap() -> Bool {
+        pendingMapOpening = false
         secondary = VideoParameterSets(codec: .h264)
         guard showingMap else { return false }
         source = nil
@@ -470,7 +580,8 @@ final class BrowserScreenRouter {
         }
         if map { secondary = sets } else { main = sets }
         guard map || !showingMap else { return }
-        if source == map { output(unit, codec, map, false); return }
+        let changed = source != map
+        if !changed && !pendingMapOpening { output(unit, codec, map, false); return }
         guard sets.isComplete, keyframe else { return }
         var opening = Data()
         for parameter in sets.ordered {
@@ -479,6 +590,7 @@ final class BrowserScreenRouter {
         }
         opening.append(unit)
         source = map
-        output(opening, codec, map, true)
+        pendingMapOpening = false
+        output(opening, codec, map, changed)
     }
 }

@@ -150,19 +150,52 @@ final class DiagnosticLogStoreTests: XCTestCase {
         }
         wait(for: [exportOne], timeout: 2)
 
+        let header = "CarWithin 1.3.0 (31) · iPhone18,2 · iOS 27.2.1\n"
+        let withHeader = expectation(description: "export with metadata")
+        store.exportForSharing(header: header, temporaryDirectory: tempRoot) { url in
+            XCTAssertTrue(url.flatMap { try? String(contentsOf: $0) }?.hasPrefix(header) == true)
+            withHeader.fulfill()
+        }
+        wait(for: [withHeader], timeout: 2)
+        let transient = expectation(description: "transient metadata")
+        store.exportTransientLines(["fallback"], header: header, temporaryDirectory: tempRoot) { url in
+            XCTAssertEqual(url.flatMap { try? String(contentsOf: $0) }, header + "fallback\n")
+            transient.fulfill()
+        }
+        wait(for: [transient], timeout: 2)
         let w2 = expectation(description: "w2")
         store.append("day two entry", date: day2) { w2.fulfill() }
         wait(for: [w2], timeout: 2)
 
+        let firstFile = store.directory.appendingPathComponent("CarWithin-2026-12-02.txt")
+        let selected = expectation(description: "one selected day with environment")
+        store.exportForSharing(only: firstFile, header: header, temporaryDirectory: tempRoot) { url in
+            let text = url.flatMap { try? String(contentsOf: $0) } ?? ""
+            XCTAssertTrue(text.hasPrefix(header))
+            XCTAssertTrue(text.contains("day one entry"))
+            XCTAssertFalse(text.contains("day two entry"))
+            XCTAssertFalse((try? String(contentsOf: firstFile))?.contains(header) ?? true)
+            selected.fulfill()
+        }
+        wait(for: [selected], timeout: 2)
+        let missing = expectation(description: "never substitute all files for a missing day")
+        store.exportForSharing(only: tempRoot.appendingPathComponent("missing.log"), header: header) { url in
+            XCTAssertNil(url)
+            missing.fulfill()
+        }
+        wait(for: [missing], timeout: 2)
+
         let exportAll = expectation(description: "exportAll")
         var exportedURL: URL?
-        store.exportForSharing(temporaryDirectory: tempRoot) { url in
+        store.exportForSharing(header: header, temporaryDirectory: tempRoot) { url in
             exportedURL = url
             exportAll.fulfill()
         }
         wait(for: [exportAll], timeout: 2)
 
         let combined = try String(contentsOf: XCTUnwrap(exportedURL), encoding: .utf8)
+        XCTAssertTrue(combined.hasPrefix(header))
+        XCTAssertEqual(combined.components(separatedBy: header).count, 2)
         let firstIdx = try XCTUnwrap(combined.range(of: "day one entry")).lowerBound
         let secondIdx = try XCTUnwrap(combined.range(of: "day two entry")).lowerBound
         XCTAssertLessThan(firstIdx, secondIdx)

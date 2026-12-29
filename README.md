@@ -2,46 +2,63 @@
 
 [English](README.en.md) · **简体中文** · [官网](https://www.carwithin.top/) · [下载](#下载与安装) · [查车型](#兼容车型与仪表速查) · [快速开始](#快速开始) · [反馈问题](https://github.com/xmz28/CarWithin/issues)
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![iOS 1.2.0](https://img.shields.io/badge/iOS-v1.2.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.2.0) [![Android 1.2.0](https://img.shields.io/badge/Android-v1.2.0-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![iOS 1.4.0](https://img.shields.io/badge/iOS-v1.4.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.4.0) [![Android 1.4.0](https://img.shields.io/badge/Android-v1.4.0-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 **CarWithin 让你在手机上使用车载导航和音乐，也能把画面投到兼容的仪表。** iPhone 可直接运行 CarPlay，还能投到浏览器和无线 CarLife 车机。Android 可接收本机 CarLife 画面，支持触控回传和 Wi-Fi Direct 仪表投屏。
 
 ## 下载与安装
 
+> **使用本机 CarPlay 的 iPhone 用户请暂缓升级到 iOS 27.4。** 已升级的用户请等待后续适配。浏览器和支持的 Wi-Fi 仪表会自动切换到兼容模式，默认显示 GPS 数字仪表。
+
 | 平台 | 安装包 | 版本说明 | 源码 |
 | --- | --- | --- | --- |
-| iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-unsigned.ipa) | [1.2.0 (28)](https://github.com/xmz28/CarWithin/releases/tag/v1.2.0) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.2.0/CarWithin-1.2.0-source.tar.gz) |
-| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0.apk) | [1.2.0 (12)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.2.0) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.2.0/CarWithin-Android-1.2.0-source.zip) |
+| iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.4.0/CarWithin-1.4.0-unsigned.ipa) | [1.4.0 (32)](https://github.com/xmz28/CarWithin/releases/tag/v1.4.0) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.4.0/CarWithin-1.4.0-source.tar.gz) |
+| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0.apk) | [1.4.0 (15)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0-source.zip) |
 
 **iOS** 需自行签名，覆盖安装请沿用原 Bundle ID 和兼容签名。**Android** 需兼容的车联组件，如小米 CarWith 或百度 CarLife+。
 
-[官网下载](https://www.carwithin.top/#download) · [夸克网盘备用下载（Android APK / iOS IPA）](https://pan.quark.cn/s/4672153beb39) · [全部版本](https://github.com/xmz28/CarWithin/releases)
+[官网下载](https://www.carwithin.top/#download) · [夸克下载](https://pan.quark.cn/s/4672153beb39) · [全部版本](https://github.com/xmz28/CarWithin/releases)
 
 <details>
 <summary>安装、覆盖升级与版本变化</summary>
 
 ### iPhone / iPad
 
-- 在发布页 Assets 下载 `CarWithin-1.2.0-unsigned.ipa`，用你的侧载工具签名并安装。**覆盖更新时请沿用原来的 Bundle ID 和兼容的签名配置**，以保留 Wi-Fi 预设与车辆记录。
+- 在发布页 Assets 下载 `CarWithin-1.4.0-unsigned.ipa`，用你的侧载工具签名并安装。**覆盖更新时请沿用原来的 Bundle ID 和兼容的签名配置**，以保留 Wi-Fi 预设与车辆记录。
 - 最低要求 iOS/iPadOS 16.0（arm64）；iOS 16.x 上的本机 CarPlay、声音和后台行为尚未全面实测。CarWithin 使用 iOS 私有接口，系统升级后可能需要重新验证兼容性。
 
 ### Android
 
 - 最低支持 Android 8.0；同机 CarLife 需要手机具备兼容的车联组件。已安装公开版可在「设置 → 关于 → 检查更新」升级。
 
-**Android 1.2.0** 按仪表有效显示区域适配画布，独立百度 CarLife+ 支持跟随主浏览器窗口调整分辨率。
+**Android 1.4.0** 新增三阳哈士奇 150（26 款）、力刻戈壁 250 和小牛 NX 风速 Pro 三款实验预设。全屏时从右边缘向左滑可打开菜单。遇到投屏或声音问题可复制诊断摘要。GitHub 访问慢时可通过夸克查看新版。[安卓使用说明](android/README.md)
 
 [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/latest)
 
-**iOS 1.2.0**
+**iOS 1.4.0（32）**
 
-- 新增副屏纯地图。停止投屏后，在「设置 → CarPlay → 画面」下方打开开关。手机保留完整 CarPlay，外接屏优先显示导航地图。等待地图或副屏断开时显示主屏，触控请在手机上操作。
-- BMS 悬浮窗新增竖版和「九号右下角」快捷布局。浏览器纯地图和原本支持电池卡片的仪表也能显示电池数据。
-- 改善九号 4.3 寸、5 寸和 7 寸的画面恢复与传输稳定性，优化极核 AE6 Pro 内存管理。本田 NS125LA 出画后可手动恢复仪表投屏页。
-- 新增达锂、天邦达只读实验档，改善陆行电量计断线重连。调整 iOS 16 本机 CarPlay 对时。
-- 以往版本见[版本更新记录](CHANGELOG.md)。
+- 打开 App 时已有可用 Wi-Fi 地址，浏览器投屏可直接启动。检测到切网或重新获取 IP 时仍会等待地址稳定。
+- 浏览器现在可以打开 http://c.local/。短地址默认开启，可自定义名称。旧默认端口 9888 会迁移到 80，自定义端口保留。
+- 在「设置 → 投屏模式」选择兼容模式，显示 GPS 数字仪表或动态测试画面。混合模式（实验）可将 CarPlay 主屏或副屏地图与 GPS 仪表分屏显示。
+- 改善通话和音频中断期间的投屏恢复。在「反馈与建议」一键导出日志或创建邮件草稿，日志包含应用版本、机型和系统版本。
+- 调整首驱 4.3 寸显示区域，新增春风 800NK 标准版 5 寸、三阳哈士奇 150 和巡弋 250 等车型预设。
+- [查看版本更新记录](CHANGELOG.md)
 
 </details>
+
+## Wi-Fi 连回来了，导航画面还在更新吗？
+
+切换到其他 App 后，部分仪表画面会卡住。这个问题已在 1.3.0 修复。另一个常见情况是仪表已经回应，画面却停在断线前的路口。**iOS 1.3.0** 会检查本机 CarPlay 有没有送来新画面。建议开启 App 的后台保持，回到仪表 Wi-Fi 覆盖范围后，先让手机自动连回原网络。
+
+我们用 iPhone 真机投屏，让 Mac 模拟仪表。测试中让 App 退到后台，再中断连接、冻结旧视频源。Mac 同时解码手机原始视频和仪表画面，检查切页时两边是否一起变化。
+
+| 开发版测试 | 观察到的结果 |
+| --- | --- |
+| 69 个内置预设 | 画面都恢复了更新。首轮 138 次切页中，135 次确认跟随，3 次缺少对照帧。 |
+| 6 个预设，各投屏 12 分 15 秒 | 分别模拟中断 8、35、60 秒，18 次都在后台恢复画面。 |
+| 在 iPhone 设置中实际关闭再打开 Wi-Fi | 春风 500SR、九号 7 寸和极核 AE2 Pro 各复测一次，都无需手动打开 App。 |
+
+接收端为 Mac，实车表现还取决于仪表固件、蓝牙唤醒和网络环境。[查看测试方法与逐项结果](docs/ios-1.3.0-recovery.md) · [官网查看回连时间](https://www.carwithin.top/#recovery)
 
 ![CarWithin 连接示意图：iPhone 本机显示，也可输出到浏览器、无线 CarLife、兼容仪表或实验性 AirPlay。](docs/images/carwithin-connections-zh.png)
 
@@ -151,8 +168,10 @@ iPhone 和接收设备连同一 Wi-Fi。在「当前输出」选择浏览器，�
 
 | 方式 | 适用场景 | 默认端口 |
 | --- | --- | --- |
-| HTTP | 首次连接、排查网络，或浏览器使用 MSE 兼容播放 | `9888` |
+| HTTP | 首次连接、排查网络，或浏览器使用 MSE 兼容播放 | `80` |
 | HTTPS | 浏览器支持 WebCodecs，希望获得更低画面延迟 | `9889` |
+
+- 浏览器投屏默认开启局域网短地址。连接同一 Wi-Fi 后打开 `http://c.local/`。可自定义名称，例如 `ride.local`。升级时旧默认端口 9888 会一次性切换至 80 并开启短地址，自定义端口保留，HTTP 端口非 80 时需附上端口，例如 `http://c.local:9888/`。车机不支持 mDNS 时请使用页面显示的 IP 地址。
 
 - **配置低延迟 HTTPS**：先在**接收设备**打开 HTTP 接收页，点击「配置 HTTPS」，核对 iPhone 日志中的证书指纹后按页面引导安装并信任本地根证书（iOS 描述文件需在「证书信任设置」开启完全信任，Android 安装为 CA 证书）。需要使用 `sslip.io` 或 `DuckDNS` + 外部 P12 证书时，详见 [HTTPS 地址与证书配置](HTTPS-SETUP.md)。
 - **声音输出**：「由 iPhone 输出」（默认）走手机扬声器或已连接的车机／耳机蓝牙；「随画面传输（Wi-Fi）」在设置切换并重启 CarPlay 后由浏览器播放伴音（若被浏览器拦截自动播放，点网页「开启声音」；通话和 Siri 仍留在 iPhone）。
@@ -216,7 +235,11 @@ iPhone 和接收设备连同一 Wi-Fi。在「当前输出」选择浏览器，�
 <details>
 <summary>检查更新与反馈问题</summary>
 
-「设置 → 关于 → 检查更新」支持查看更新、下载校验 IPA 并通过系统分享交给签名工具覆盖安装（App 前台空闲每 24 小时自动检查，CarPlay 运行期间自动延后）。反馈可通过「设置 → 反馈与建议」填写[问卷星问卷](https://v.wjx.cn/vm/e5IX6eZ.aspx)或提交 [GitHub Issues](https://github.com/xmz28/CarWithin/issues)，请附设备型号、系统版本、输出方式与「诊断与实验 → 日志」相关片段（提交前自行遮挡无关个人信息）。
+「设置 → 关于 → 检查更新」支持查看更新、下载校验 IPA 并通过系统分享交给签名工具覆盖安装（App 前台空闲每 24 小时自动检查，CarPlay 运行期间自动延后）。
+
+**iOS 问题反馈**：复现问题后打开「设置 → 反馈与建议」，点「一键导出日志」保存或分享文件，也可以点「发送日志给作者」，补充车型、问题发生时间和操作步骤后确认发送。未配置系统邮件时，可复制邮箱并选择其他邮件应用。也可填写[问卷星问卷](https://v.wjx.cn/vm/e5IX6eZ.aspx)或提交 [GitHub Issues](https://github.com/xmz28/CarWithin/issues)。
+
+平时无需开启调试模式。长时间排查可先在「诊断与实验 → 日志管理」开启调试模式，再复现问题。导出文件含应用版本、构建号、设备型号、系统版本和连接记录，公开反馈前请检查并遮挡隐私信息。
 
 </details>
 
@@ -247,6 +270,8 @@ CarWithin 基于 `tds-car-kit`，完整组合程序按 **AGPL-3.0-only** 分发�
 Leon（提供 10 个实验仪表档位的适配源码）、[XiAn-JackMa](https://github.com/XiAn-JackMa)（车把音量键映射、自动拨回与春风 150SCF 实测）、[JerryFake](https://github.com/JerryFake)（张雪 820R 仪表适配与实车测试）、[nfx3636245877-dotcom](https://github.com/nfx3636245877-dotcom)（BMS 后台卡片渲染、ANT 回前台重连与实车反馈）。
 
 [kanen321](https://github.com/kanen321)（春风 800MT-X 仪表适配、双通道保活与竖屏画幅）、[silas-zones](https://github.com/silas-zones)（无极 250RR 仪表适配及实车测试图案验证）、[FANpingan](https://github.com/FANpingan)（Android 荣耀 CarLife 转换盒连接修复）。
+
+感谢阿荣提供三阳（SYM）仪表协议和测试资料，帮助适配 26 款哈士奇 150 标准版与巡弋 250。感谢 8乘9等于六十几 提供凯越 800X 穿越版 Android 测试包和高德单应用投屏参考资料。
 
 [Yont502](https://github.com/Yont502)（极核 AE3／AE3i 五寸档位与协议验证）、[zhanxin-xu](https://github.com/zhanxin-xu)（Android 凯越 450RR 曼岛一代、亿连蓝牙和高德完整地图适配）、[lzmdps](https://github.com/lzmdps)（Android OPPO Car+ 的高德完整地图适配）、[zzw757026112-oss](https://github.com/zzw757026112-oss)（CarWithinPro 的 iOS 16 启动时序修复参考）。
 

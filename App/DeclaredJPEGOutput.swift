@@ -16,14 +16,15 @@ final class DeclaredJPEGOutput {
     }
 
     func start(local: String, preset: VehiclePreset, state: @escaping (String) -> Void,
-               keyframe: @escaping () -> Void) {
+               keyframe: @escaping () -> Void,
+               negotiated: ((DeclaredJPEGProtocol.Display?) -> Void)? = nil) {
         stop()
         guard let rules = preset.protocolRules, let controlPort = preset.controlPort,
               let videoPort = preset.videoPort else { return }
         let next = Session(passthrough: rules.passthroughH264 == true, state: state, keyframe: keyframe)
         session = next
         next.setBMSOverlay(overlay, configuration: overlayConfiguration)
-        next.connect(local: local, target: preset.address, control: controlPort, video: videoPort, rules: rules)
+        next.connect(local: local, target: preset.address, control: controlPort, video: videoPort, rules: rules, negotiated: negotiated)
     }
 
     func append(_ data: Data, codec: VideoCodec, keyframe: Bool) {
@@ -65,6 +66,10 @@ final class DeclaredJPEGOutput {
         private var announcedDecodedFrame = false
         private var lastDecoderDiagnostic = -Double.infinity
         private var nextFrame = 0.0
+        private var retry: (() -> Void)?
+        private var disconnectedAt: TimeInterval?
+        private var retryCount = 0
+        private var refresh = PullStallWatchdog()
 
         init(passthrough: Bool, state: @escaping (String) -> Void, keyframe: @escaping () -> Void) {
             self.passthrough = passthrough
@@ -72,8 +77,29 @@ final class DeclaredJPEGOutput {
             self.keyframe = keyframe
         }
 
-        func connect(local: String, target: String, control: UInt16, video: UInt16, rules: DeclaredJPEGProtocol) {
+        func connect(local: String, target: String, control: UInt16, video: UInt16, rules: DeclaredJPEGProtocol,
+                     negotiated: ((DeclaredJPEGProtocol.Display?) -> Void)?) {
             queue.async { [self] in
+                guard lock.withLock({ active }) else { return }
+                // Only reopen a fixed-canvas TCP/UDP pair. Dynamic canvases are
+                // negotiated with NativeReceiver once per source session.
+                if negotiated == nil && !rules.usesH264 && rules.udpControl != true && rules.heartbeat != nil {
+                    retry = { [weak self] in
+                        guard let self, let since = self.disconnectedAt,
+                              self.lock.withLock({ self.active }) else { return }
+                        guard ProcessInfo.processInfo.systemUptime - since < 180 else {
+                            self.report("仪表重连超时，已停止重试")
+                            return
+                        }
+                        guard let current = ReceiverConfiguration.wifiIPv4Address(),
+                              current != target, TailingDiscovery.isOnSameSubnet(localIP: current, peerIP: local) else {
+                            self.scheduleRetry()
+                            return
+                        }
+                        self.connect(local: current, target: target, control: control, video: video,
+                                     rules: rules, negotiated: nil)
+                    }
+                }
                 report(CWL("正在连接自定义协议仪表…"))
                 do {
                     let connection = try DeclaredJPEGConnection(local: local, target: target, controlPort: control,
@@ -91,14 +117,20 @@ final class DeclaredJPEGOutput {
                     }
                     self.timer = timer
                     nextFrame = ProcessInfo.processInfo.systemUptime
+                    refresh = PullStallWatchdog()
+                    if disconnectedAt != nil { report("仪表已重新握手，等待新画面") }
                     timer.resume()
                     lock.withLock { ready = true }
                     let dimensions = "\(display.width)×\(display.height) · \(display.fps) FPS"
                     report(rules.udpControl == true
                         ? CWL("仪表 UDP 已就绪，等待应答 · {1}", [dimensions])
                         : CWL("仪表已连接 · {1}", [dimensions]))
+                    negotiated?(display)
                     keyframe()
-                } catch { fail(error) }
+                } catch {
+                    fail(error)
+                    negotiated?(nil)
+                }
             }
         }
 
@@ -119,7 +151,7 @@ final class DeclaredJPEGOutput {
             guard accepted else { return }
             queue.async { [self] in
                 defer { lock.withLock { pending -= 1 } }
-                guard lock.withLock({ active }) else { return }
+                guard lock.withLock({ active && ready }) else { return }
                 if gap { waitingForKeyframe = true }
                 do {
                     if passthrough {
@@ -169,6 +201,9 @@ final class DeclaredJPEGOutput {
                         if let error = lock.withLock({ let error = decodeError; decodeError = nil; return error }) {
                             throw error
                         }
+                        if lock.withLock({ fresh }) {
+                            refresh.recordDecodedFrame(at: ProcessInfo.processInfo.systemUptime)
+                        }
                         if !announcedDecodedFrame, lock.withLock({ latest != nil }) {
                             announcedDecodedFrame = true
                             report(CWL("自定义协议已解码首帧，等待发往仪表"))
@@ -180,6 +215,7 @@ final class DeclaredJPEGOutput {
                     if passthrough { fail(error); return }
                     decoder?.invalidate()
                     decoder = nil
+                    lock.withLock { decodeError = nil }
                     waitingForKeyframe = true
                     let now = ProcessInfo.processInfo.systemUptime
                     if now - lastDecoderDiagnostic >= 2 {
@@ -218,6 +254,10 @@ final class DeclaredJPEGOutput {
                 guard now + 0.002 >= nextFrame else { return }
                 nextFrame += frameInterval
                 if nextFrame <= now { nextFrame = now + frameInterval }
+                if connection.canSend && (waitingForKeyframe || self.refresh.lastDecodedAt == nil),
+                   self.refresh.evaluatePull(at: now, waitingForIDR: waitingForKeyframe, canRebuildCodec: true).requestKeyframe {
+                    keyframe()
+                }
                 let (image, refresh) = lock.withLock {
                     defer { fresh = false }
                     return (latest, fresh)
@@ -254,6 +294,7 @@ final class DeclaredJPEGOutput {
                 guard let jpeg = canvas.boundedJPEG(image, in: bounds, refresh: refresh,
                                                     byteLimit: frameLimit, qualities: [0.7, 0.5, 0.3, 0.1]) else { return }
                 try connection.send(jpeg)
+                if disconnectedAt != nil { disconnectedAt = nil; retryCount = 0 }
                 if !announcedFrame { announcedFrame = true; report(CWL("自定义协议仪表正在投屏")) }
             } catch H264EncoderError.frameDropped {
                 // VideoToolbox can discard frames under bitrate pressure.
@@ -262,10 +303,24 @@ final class DeclaredJPEGOutput {
             } catch { fail(error) }
         }
 
+        private func scheduleRetry() {
+            guard let retry, lock.withLock({ active }) else { return }
+            let delays = [1.0, 2.0, 4.0, 5.0]
+            let delay = delays[min(retryCount, delays.count - 1)]
+            retryCount += 1
+            queue.asyncAfter(deadline: .now() + delay) { retry() }
+        }
+
         private func fail(_ error: Error) {
             report(CWL("自定义协议仪表连接失败：{1}", [error.localizedDescription]))
             lock.withLock { ready = false }
             close()
+            if retry != nil, (error as? TailingError)?.isTransportInterruption == true ||
+                (error as? NinebotSocketError)?.requiresRebind == true {
+                if disconnectedAt == nil { disconnectedAt = ProcessInfo.processInfo.systemUptime }
+                report("仪表链路中断，等待重新连接…")
+                scheduleRetry()
+            }
         }
 
         private func close() {
@@ -277,7 +332,18 @@ final class DeclaredJPEGOutput {
             decoder = nil
             encoder?.invalidate()
             encoder = nil
-            lock.withLock { latest = nil }
+            waitingForKeyframe = true
+            videoWasReady = false
+            lastKeyframe = -.infinity
+            announcedDecodedFrame = false
+            announcedFrame = false
+            canvas.discardRenderCaches()
+            lock.withLock {
+                latest = nil
+                fresh = false
+                encoded = nil
+                decodeError = nil
+            }
         }
 
         private func report(_ message: String) {

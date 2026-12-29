@@ -13,16 +13,28 @@ final class MotorcycleOutput {
 
     deinit { stop() }
 
+    // Read on the receiver queue. Recovery pauses input between instrument pairs.
+    var koveInputEpoch: UInt64? { session?.koveInputEpoch }
+
     func start(localAddress: String, targetAddress: String, device: UUID?, profile: MotorcycleProfile,
                eryaVideoPort: UInt16 = 11111, eryaControlPort: UInt16 = 11113,
                koveContext: (() -> Kove450RRRecovery.Availability)? = nil,
                kovePolicy: Kove450RRRecovery.Policy = .init(),
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-               requestKeyframe: @escaping () -> Void) {
+               requestKeyframe: @escaping () -> Void, progress: ((ProjectionJournal.Event) -> Void)? = nil,
+               resuming: Bool = false, interrupted: (() -> Void)? = nil) {
+        let previous = resuming ? session : nil
         stop(koveReason: "source/output replaced")
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
                            device: device, profile: profile, eryaVideoPort: eryaVideoPort, eryaControlPort: eryaControlPort,
                            koveContext: koveContext, kovePolicy: kovePolicy, onState: onState, onLog: onLog, requestKeyframe: requestKeyframe)
+        if let previous {
+            // A source can send SPS/PPS only once. Retain only those parameters,
+            // never a decoded image, across a retry of this same source.
+            queue.async { next.parameters = previous.parameters }
+        }
+        next.interrupted = interrupted
+        next.progress = progress
         session = next
         next.start()
     }
@@ -55,16 +67,25 @@ final class MotorcycleOutput {
         private var decodeError: Error?
         private var encoded: Result<H264EncodedFrame, Error>?
 
+        var interrupted: (() -> Void)?
+        var progress: ((ProjectionJournal.Event) -> Void)?
         private var encodeWidth: Int
         private var encodeHeight: Int
         private let erya: EryaConnection?
         private let kove450RR: Kove450RRRecovery?
         // Captured at admission. A queued picture from an earlier instrument pair cannot cross the handshake.
         private var instrumentEpoch: UInt64 = 0
+        var koveInputEpoch: UInt64? {
+            lock.withLock {
+                guard kove450RR != nil, !cancelled, acceptingFrames, pausedParameters == nil else { return nil }
+                return instrumentEpoch
+            }
+        }
         // Protected by lock. While non-nil, input contributes at most one SPS/PPS pair and never queues a picture.
         private var pausedParameters: VideoParameterSets?
         private let eryaVideoPort: UInt16
         private let eryaControlPort: UInt16
+        private let niu: NiuConnection?
         private let yunmo: YunmoConnection?
         private let thinker: ThinkerRideConnection?
         private let shouqu: ShouquConnection?
@@ -73,7 +94,7 @@ final class MotorcycleOutput {
         private let device: UUID?
         private var decoder: TailingH264Decoder?
         private var encoder: H264Encoder?
-        private var parameters = VideoParameterSets(codec: .h264)
+        var parameters = VideoParameterSets(codec: .h264)
         private var waitingForIDR = true
         private var latest: CVPixelBuffer?
         private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
@@ -98,7 +119,8 @@ final class MotorcycleOutput {
             self.encodeWidth = profile.width
             self.encodeHeight = profile.height
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
-            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
+            self.niu = profile == .niuNX ? NiuConnection() : nil
+            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, sym: profile == .symHusky150 || profile == .symCruisym250, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
             self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, jpeg5: profile == .shouqu5JPEG, pushVideo: profile == .shouqu62, log: onLog) : nil
             self.onState = onState
@@ -114,10 +136,12 @@ final class MotorcycleOutput {
                     if let erya { size = try erya.start(local: localAddress, target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort) }
                     else if let kove450RR { size = try kove450RR.start() }
                     else if let shouqu { size = try shouqu.start() }
+                    else if let niu { size = try niu.start(local: localAddress, target: targetAddress) }
                     else if let yunmo { size = try yunmo.start(local: localAddress, target: targetAddress) }
                     else if let thinker, let device { size = try thinker.start(local: localAddress, target: targetAddress, device: device) }
                     else { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
                     guard active else { return }
+                    progress?(.negotiated)
                     queue.sync { encodeWidth = size.0; encodeHeight = size.1 }
                     report("仪表已连接，等待 CarPlay 画面…")
                     let ityH264 = profile == .kove650
@@ -125,7 +149,7 @@ final class MotorcycleOutput {
                     var first = true
                     var nextFrame = ProcessInfo.processInfo.systemUptime
                     while active {
-                        try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
+                        try niu?.checkHealth(); try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
                         try kove450RR?.checkHealth(suspendInput: { setKoveInputPaused(true) },
                             resumeInput: { setKoveInputPaused(false) }, requestKeyframe: requestKeyframe,
                             state: { report($0) })
@@ -143,7 +167,7 @@ final class MotorcycleOutput {
                             let jpeg: Data? = try queue.sync {
                                 guard active, let image = latest else { return nil }
                                 let fitted = try fittedImage(image)
-                                let qualities: [Double] = shouqu == nil ? [0.6] : [0.65, 0.5, 0.35, 0.2]
+                                let qualities: [Double] = shouqu == nil ? [profile == .symCruisym250 ? 0.9 : profile == .symHusky150 ? 0.8 : 0.6] : [0.65, 0.5, 0.35, 0.2]
                                 for quality in qualities {
                                     if let data = compositor.jpegRepresentation(of: CIImage(cvPixelBuffer: fitted),
                                         colorSpace: CGColorSpaceCreateDeviceRGB(), options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: quality]),
@@ -152,7 +176,9 @@ final class MotorcycleOutput {
                                 return nil
                             }
                             guard let jpeg else { continue }
+                            if first { progress?(.encoded) }
                             try erya?.send(jpeg); try yunmo?.send(jpeg); try shouqu?.send(jpeg)
+                            if first { progress?(.sent); first = false }
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
@@ -182,13 +208,17 @@ final class MotorcycleOutput {
                                 }
                             }
                             guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
+                            if first { progress?(.encoded) }
                             if let erya { try erya.sendH264(recovered.data) }
                             else { try thinker?.send(recovered.data) }
                             try shouqu?.sendVideo(recovered.data)
+                            try niu?.send(recovered.data)
+                            if first { progress?(.sent) }
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
                             continue
                         }
+                        if first { progress?(.encoded) }
                         if let revision, let kove450RR {
                             let ms = CMTimeConvertScale(result.presentationTime, timescale: 1000, method: .roundTowardZero).value
                             let sent = try kove450RR.send(result.data, milliseconds: UInt32(truncatingIfNeeded: ms)) {
@@ -199,24 +229,29 @@ final class MotorcycleOutput {
                         if let erya { try erya.sendH264(result.data) }
                         else { try thinker?.send(result.data) }
                         try shouqu?.sendVideo(result.data)
+                        try niu?.send(result.data)
+                        if first { progress?(.sent) }
                         first = false
                         report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264", revision: revision)
                     }
                 } catch {
+                    if kove450RR != nil { lock.withLock { acceptingFrames = false } }
                     if active {
+                        progress?(.disconnected)
+                        if (error as? TailingError)?.isTransportInterruption == true { interrupted?() }
                         onLog("\(profile.title)输出失败：\(error.localizedDescription)")
                         if error is Kove450RRRecovery.Exhausted { report(error.localizedDescription) }
                         else { report("\(profile.title)连接失败：\(error.localizedDescription)") }
                     }
                 }
-                erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+                erya?.close(); kove450RR?.close(); niu?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
                 queue.async { [self] in close() }
             }
         }
 
         private var active: Bool { lock.withLock { !cancelled } }
 
-        func cancel(koveReason: String) { lock.withLock { cancelled = true }; erya?.close(); kove450RR?.close(reason: koveReason); yunmo?.close(); thinker?.close(); shouqu?.close() }
+        func cancel(koveReason: String) { lock.withLock { cancelled = true }; erya?.close(); kove450RR?.close(reason: koveReason); niu?.close(); yunmo?.close(); thinker?.close(); shouqu?.close() }
 
         private func setKoveInputPaused(_ paused: Bool) {
             queue.sync {
@@ -419,7 +454,7 @@ final class MotorcycleOutput {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
                     encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
                                               fps: profile == .kove650 ? 25 : profile.fps,
-                                              bitrate: shouquSQBitrate ?? (kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3),
+                                              bitrate: niu != nil ? 1_200_000 : shouquSQBitrate ?? (kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3),
                                               profileLevel: kove450RR != nil ? kVTProfileLevel_H264_Main_3_0 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }
                         self.lock.withLock { self.encoded = result }
@@ -497,7 +532,7 @@ final class MotorcycleOutput {
 
         func close() {
             lock.withLock { acceptingFrames = false }
-            erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
+            erya?.close(); kove450RR?.close(); niu?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
             decoder?.invalidate()
             decoder = nil
             encoder?.invalidate()

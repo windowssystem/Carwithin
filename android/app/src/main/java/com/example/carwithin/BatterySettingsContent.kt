@@ -88,12 +88,37 @@ internal fun BatteryConnectionSettings(service: ProjectionService, find: () -> U
         return
     }
 
-    fun select(device: BmsDevice) = service.rememberBattery(device)
+    connection.trial?.let { kind ->
+        Group("核对只读数据") {
+            BatteryValue(kind.title, connection.reading?.summary() ?: "等待有效实时数据")
+            BatteryNote("请与原厂应用核对电量、电压和电流。确认前不会覆盖已保存的设备。")
+            Setting(Icons.Outlined.CheckCircle, batteryGreen, "读数正确，保存设备",
+                enabled = connection.reading != null, onClick = service::confirmTrialBoard)
+        }
+    }
+    var shared by remember { mutableStateOf<BmsDevice?>(null) }
+    shared?.let { item ->
+        AlertDialog(onDismissRequest = { shared = null }, title = { Text(item.label) },
+            text = { Text("嘉佰达与天邦达使用相同的蓝牙服务。请按实际板型选择只读协议，并与原厂应用核对读数。") },
+            confirmButton = {
+                TextButton(onClick = { shared = null; service.rememberBattery(item.copy(protocol = ReadOnlyBms.JBD)) }) {
+                    Text("嘉佰达")
+                }
+            }, dismissButton = {
+                TextButton(onClick = { shared = null; service.rememberBattery(item.copy(protocol = ReadOnlyBms.TIANPOWER)) }) {
+                    Text("天邦达（实验）")
+                }
+            })
+    }
+    fun select(device: BmsDevice) {
+        if (device.sharedService) shared = device else service.rememberBattery(device)
+    }
     val boards = connection.devices.filterNot { it.protocol.isMeter }
     if (boards.isNotEmpty() || broadcast.readings.isNotEmpty()) Group("保护板") {
         boards.forEachIndexed { index, item ->
             if (index > 0) Rule()
-            Setting(Icons.Outlined.CheckCircle, batteryIndigo, item.label, item.protocol.title,
+            Setting(Icons.Outlined.CheckCircle, batteryIndigo, item.label,
+                if (item.sharedService) "选择嘉佰达或天邦达" else item.protocol.title,
                 onClick = { select(item) })
         }
         broadcast.readings.forEachIndexed { index, item ->
@@ -164,6 +189,10 @@ internal fun BatterySupportSettings(service: ProjectionService) {
         BatterySupportLine("彦阳保护板", "B 代及旧 A 布局。旧 A 缺少已确认的电流方向与电量。")
         BatteryDivider()
         BatterySupportLine("嘉佰达保护板", "经典 DD 只读。旧模块可填写设备原有密码与真实 MAC。")
+        BatteryDivider()
+        BatterySupportLine("达锂 / 百衡（实验）", "只读轮询 D2、81、A5，确认有效协议后固定使用。")
+        BatteryDivider()
+        BatterySupportLine("天邦达（实验）", "读取实时状态与容量。与嘉佰达共用 FF00，请按实际板型选择。")
         BatteryDivider()
         BatterySupportLine("小哈锂电", "读取 BLE 广播电量。")
     }

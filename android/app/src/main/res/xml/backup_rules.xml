@@ -7,6 +7,8 @@
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="ninebot_vehicle.xml" />
+    <exclude domain="sharedpref" path="projection.xml" />
+    <exclude domain="file" path="carwithin.log" />
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

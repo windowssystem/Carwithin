@@ -151,18 +151,25 @@ public final class DiagnosticLogStore {
         }
     }
 
-    /// Exports stored log files into a shareable file URL (direct URL if single file, combined temp file if multiple).
+    /// A header always uses an export copy, even for one stored file.
     public func exportForSharing(
+        only selectedURL: URL? = nil,
+        header: String = "",
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         completion: @escaping (URL?) -> Void
     ) {
         queue.async {
-            let files = self.enumerateFiles()
+            // FileManager can return a URL relative to the enumerated directory.
+            // Match its path, and only ever read files from our own listing.
+            let files = self.enumerateFiles().filter { file in
+                guard let selectedURL else { return true }
+                return selectedURL.isFileURL && file.url.standardizedFileURL.path == selectedURL.standardizedFileURL.path
+            }
             guard !files.isEmpty else {
                 DispatchQueue.main.async { completion(nil) }
                 return
             }
-            if files.count == 1 {
+            if files.count == 1 && header.isEmpty {
                 DispatchQueue.main.async { completion(files[0].url) }
                 return
             }
@@ -173,6 +180,7 @@ public final class DiagnosticLogStore {
                 try Data().write(to: exportURL, options: .atomic)
                 let output = try FileHandle(forWritingTo: exportURL)
                 defer { try? output.close() }
+                try output.write(contentsOf: Data(Self.redactCredentials(in: header).utf8))
                 for (index, file) in chronological.enumerated() {
                     if index > 0 { try output.write(contentsOf: Data("\n".utf8)) }
                     try output.write(contentsOf: Data("===== \(file.name) =====\n".utf8))
@@ -188,6 +196,7 @@ public final class DiagnosticLogStore {
     /// Exports transient in-memory lines to a temporary file for sharing when no stored logs exist.
     public func exportTransientLines(
         _ lines: [String],
+        header: String = "",
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         completion: @escaping (URL?) -> Void
     ) {
@@ -196,7 +205,7 @@ public final class DiagnosticLogStore {
                 DispatchQueue.main.async { completion(nil) }
                 return
             }
-            let content = lines.map(Self.redactCredentials).joined(separator: "\n") + "\n"
+            let content = Self.redactCredentials(in: header) + lines.map(Self.redactCredentials).joined(separator: "\n") + "\n"
             let url = temporaryDirectory.appendingPathComponent("CarWithin-diagnostics.txt")
             do {
                 try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
@@ -299,7 +308,7 @@ public final class DiagnosticLogStore {
         }
     }
 
-    private static func redactCredentials(in line: String) -> String {
+    public static func redactCredentials(in line: String) -> String {
         let range = NSRange(line.startIndex..., in: line)
         return redactionRegex.stringByReplacingMatches(in: line, range: range, withTemplate: "$1<redacted>")
     }
