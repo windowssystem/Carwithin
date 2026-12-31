@@ -31,7 +31,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     KOVE_450R_2024("凯越 450R 24 款（亿连仪表）", StreamProfile.kove450RREasyConn()),
     KOVE_450RR_MAN_ISLAND_2("凯越 450RR 曼岛Ⅱ H.264（实验）", StreamProfile.kove450RR()),
     KOVE_800X_HARD("凯越 800X 硬汉（实验）", StreamProfile.kove800XHard()),
-    ZXMOTO_820R("张雪 820R（实验）", StreamProfile.zxmoto820r()),
+    ZXMOTO_820R("张雪 820R 街车（实验）", StreamProfile.zxmoto820r()),
     MORINI_XCAPE_1200("摩托莫里尼 X-Cape 1200（实验）", StreamProfile.moriniXCape1200()),
     HONDA_NS150LA("新大洲本田 NS150LA（实验）", StreamProfile.easyConn(896,768,30,4000000,StreamProfile.Transport.NS150LA_TCP)),
     HONDA_NS150GX("本田 NS150GX（25 款，实验）", StreamProfile.easyConn(1600,700,30,4000000,StreamProfile.Transport.NS150GX_TCP)),
@@ -116,6 +116,8 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     KOVE_800X_TRAVEL_2024("凯越 800X 24 款旅行版（实验）", StreamProfile.kove24Travel(), byteCatBLE = true),
     RONG250("荣 250 豪华版（2024 款，实验）",
         StreamProfile.easyConn(800, 608, 30, 3500000, StreamProfile.Transport.EASYCONN_BLE_TCP)),
+    CFMOTO_800MT_COMPAT("春风 800MT 横屏兼容（1280×656，实验）",
+        StreamProfile.easyConn(1280, 656, 30, 3500000, StreamProfile.Transport.CFMOTO_800MTX_TCP)),
     TIANYING_TA150("天鹰 TA150（实验）", StreamProfile.eryaH264Profile()),
     YADEA("雅迪 S600（实验）", StreamProfile.yadeaProfile());
 
@@ -187,7 +189,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         YADEA -> YadeaProtocol.matchesInstrumentName(name)
         ZONGSHEN_RT250 -> name?.matches(Regex("(?i)(?:DIRECT-)?(?:ZS|CYCLONE|RT250)[-_].+")) == true
         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
-        CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_800MTX, CFMOTO_675SRR, CFMOTO_500SR ->
+        CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_800MT_COMPAT, CFMOTO_800MTX, CFMOTO_675SRR, CFMOTO_500SR ->
             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
         BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_150D, ZONTES_368E, ZONTES_368G, ZONTES_703RR, ZONTES_703RR_HEARTBEAT, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1, KOVE_450R_2024 -> false
         ZXMOTO_820R -> name?.matches(Regex("(?i)(?:iteAP|ZXMOTO-[A-Za-z0-9-]+)")) == true

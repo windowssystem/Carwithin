@@ -38,6 +38,31 @@ class ProjectionDiagnosticsTest {
         assertEquals("等待超时",outputProblem("SocketTimeoutException"))
     }
 
+    @Test fun onlyWarnAfterLosingAnAvailableMediaDevice() {
+        assertFalse(isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        assertFalse(isBluetoothMedia(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        assertTrue(isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+        assertTrue(isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_SPEAKER))
+        assertTrue(isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_HEADSET))
+        val initial = BluetoothMedia.UNSEEN.observe(false)
+        assertEquals(BluetoothMedia.UNSEEN, initial)
+        val connected = initial.observe(true)
+        assertEquals(BluetoothMedia.AVAILABLE, connected.observe(true))
+        val lost = connected.observe(false)
+        assertEquals(BluetoothMedia.LOST, lost.observe(false))
+        val recovered = lost.observe(true)
+        assertEquals(BluetoothMedia.RESTORED, recovered.observe(true))
+        assertEquals(BluetoothMedia.LOST, recovered.observe(false))
+    }
+
+    @Test fun bluetoothAvailabilityDoesNotImplyPlayback() {
+        val d = ProjectionDiagnostics(bluetoothMedia = BluetoothMedia.RESTORED).begin("Wi-Fi", false)
+        val summary = d.summary(state, "Android")
+        assertTrue(summary.contains("蓝牙媒体通道 · 已恢复"))
+        assertTrue(summary.contains("媒体 · 未收到数据"))
+        assertFalse(ProjectionDiagnostics().summary(state, "Android").contains("蓝牙媒体通道"))
+    }
+
     @Test fun onlyDeviceCategoriesInAudioSummary() {
         assertEquals("手机扬声器",audioDestination(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
         assertEquals("蓝牙设备",audioDestination(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))

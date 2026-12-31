@@ -83,7 +83,8 @@ class InstrumentLoopbackTest {
                                 assertEquals(113, media.pxcReply(auxiliary = true))
                                 media.send(PxcProtocol.buildAuxiliary(114))
                                 assertTrue(session.consumeFrameRequest(1500))
-                                assertTrue(session.isMediaReady())
+                                // The video accept thread can run after the control socket has delivered NEXT.
+                                assertTrue(session.awaitMediaReady(1500))
                                 assertTrue(session.consumeFreshIdrResetRequest())
                                 assertEquals(800,session.negotiatedSize().width)
                                 session.sendAnnexB(data)
@@ -114,6 +115,17 @@ class InstrumentLoopbackTest {
                         answer[7] = 1
                         answer.fill(0,8,12)
                         answer[16] = 2
+                        if (!invalid || model == InstrumentModel.NINEBOT_FIVE) {
+                            val stale = answer.clone()
+                            stale[12] = (stale[12].toInt() xor 1).toByte()
+                            remote.send(DatagramPacket(stale, stale.size, p.socketAddress))
+                        }
+                        if (model == InstrumentModel.NINEBOT_FIVE) {
+                            val second = DatagramPacket(ByteArray(128),128)
+                            remote.receive(second)
+                            assertEquals(p.socketAddress, second.socketAddress)
+                            assertArrayEquals(p.data.copyOf(p.length), second.data.copyOf(second.length))
+                        }
                         if (invalid) answer[12]++
                         remote.send(DatagramPacket(answer,answer.size,p.socketAddress))
                         assertEquals(model.name,!invalid,result.get(2,TimeUnit.SECONDS))

@@ -30,6 +30,7 @@ internal val InstrumentModel.setup: String get() = when {
     !isInstrument -> "让接收设备连接本机热点，或让两台设备加入同一 Wi-Fi。启动后，在接收设备的浏览器输入首页显示的完整地址和端口。"
     supportsVehicleBle -> "车辆停稳并上电，打开仪表导航互联。保持手机 Wi-Fi 开关开启，无需加入普通热点。点「扫描 P2P 仪表」，选择自己的九号。"
     this == IMPORTED -> "仅连接自己的仪表。手动选择 P2P 或已连接的仪表热点，预设地址须与对应仪表一致。"
+    this == ZXMOTO_820R -> "仅限 820R 街车。820RR 仿赛请勿使用此档或发送测试图，已有仪表卡死反馈。"
     this == VOGE_250RR -> "开启仪表互联，连接仪表热点，确认网关是仪表地址。启动投屏后等待仪表回连。"
     this == TAILING_SEVEN -> "连接台铃七寸仪表网络，启动投屏并保持仪表在互联页面，等待仪表回连。"
     this == TAILING -> "开启台铃仪表投屏，退出其他投屏应用。保持手机 Wi-Fi 开关开启，扫描并选择台铃 P2P 设备，无需加入普通热点。"
@@ -49,7 +50,9 @@ internal val InstrumentModel.setup: String get() = when {
     this == VOGE_DS625X_2026 -> "退出咕咕行投屏，打开仪表手机互联页。使用仪表热点时请核对网关。"
     this == QJ_XIAO_600_2024 -> "打开仪表手机互联，优先扫描 P2P，核对 qj-5G- 开头的设备和地址。"
     this == QJ_SAISA_550_ES -> "在钱江仪表打开互联，核对 qj_moto 设备名和地址。连接后还会核对仪表上报的名称和投屏能力。"
-    profile?.isZeeho() == true -> "点「扫描 P2P 仪表」，已有连接会排在首位。若没有画面，尝试用原厂应用开启导航投屏，再返回输出设置选择已连接的设备。"
+    profile?.isZeeho() == true -> "点「扫描 P2P 仪表」，已有连接会排在首位。若没有画面，尝试用原厂应用开启导航投屏，再返回「仪表连接」选择已连接的设备。"
+    this == CFMOTO_800MT_COMPAT -> "仅供 800MT 横屏原档连接失败时尝试。退出原厂投屏，打开仪表手机互联，核对本车热点。竖屏请选 800MT-X。"
+    this == CFMOTO_800MT -> "打开仪表手机互联，核对本车热点。横屏连接失败时可试 800MT 横屏兼容档，竖屏请选 800MT-X。"
     this == CFMOTO_800NK_STANDARD -> "适用于标准版 5 寸非触摸仪表。退出春风 App 投屏，打开仪表「手机互联」，核对并连接本车 CFMOTO 热点。用手机操作。Advanced 版请选独立档。"
     this == WUYANG_NWT150_COMPAT -> "原档无法连接时再试。退出原厂投屏，打开手机互联，核对本车 NWT150- 或 DIRECT-go-NWT150- 设备。使用 NWG150 握手，起始画布 1024×600。"
     this == WUYANG_NWT150_PRO_2025 -> "退出五羊本田 App 投屏，打开仪表手机互联，核对设备地址。原档连不上时停播，再试同年款兼容档。"
@@ -64,7 +67,7 @@ internal val InstrumentModel.setup: String get() = when {
     is500rr -> "选择对应年款，结束原厂应用投屏。优先加入仪表热点并核对实际网关，两个年款的默认地址不同。"
     name.startsWith("KOVE_") -> "退出凯越 App 的投屏，打开仪表互联页。确认年款与仪表版本，再选择仪表网络。"
     isShouqu -> "打开首驱仪表互联，核对设备名称。5 寸有两种编码，连接后黑屏可停播再试另一档。"
-    else -> "在仪表或原厂应用中启用手机互联，结束已有投屏。保留已建立的网络，返回输出设置选择已连接的设备。"
+    else -> "在仪表或原厂应用中启用手机互联，结束已有投屏。保留已建立的网络，返回「仪表连接」选择已连接的设备。"
 }
 
 internal val InstrumentModel.pairingTip: String get() =
@@ -75,10 +78,10 @@ internal val InstrumentModel.pairingTip: String get() =
 internal const val PAIRING_STEPS = "停车上电，退出九号出行并开启蓝牙。扫描后核对车辆，点配对，等页面提示再短按一次车上的 P 键。配对后选中车辆，关联这辆车的 P2P 仪表。若切回九号出行后认证失败，请重新配对。"
 
 internal val InstrumentModel.usage: String get() = buildString {
-    append("1　先在停车时操作\n安装并打开一次百度 CarLife+ 或兼容的系统车联组件，完成授权。在首页「当前输出」选择浏览器或仪表，核对尺寸、年款和版本。")
+    append("1　先在停车时操作\n安装并打开一次百度 CarLife+ 或兼容的系统车联组件，完成授权。在首页「投屏目标」选择浏览器或仪表，核对尺寸、年款和版本。")
     append("\n\n2　$title · $connectionMethod\n$setup")
-    if (supportsPeer && this@usage != WUYANG_NWT150_COMPAT) append("\n进入输出设置，点击「扫描 P2P 仪表」。扫描不到时，请检查附近设备权限、Wi-Fi 和系统定位开关。仅在核对设备地址后使用「显示全部 P2P 设备」。")
-    if (supportsAp && !usesYadea) append("\n使用「扫描 AP 仪表」查看附近热点。点名称进入系统 Wi-Fi，加入仪表热点后返回确认。不要选择家庭或办公网络。不同固件可用方式可能不同。")
+    if (supportsPeer && this@usage != WUYANG_NWT150_COMPAT) append("\n进入「仪表连接」，点击「扫描 P2P 仪表」。扫描不到时，请检查附近设备权限、Wi-Fi 和系统定位开关。若名称有变化，点「查看附近设备」，核对完整名称和地址后手动连接。若仪表有安卓选项，切换后重新查找。")
+    if (supportsAp && !usesYadea) append("\n已连接仪表热点时直接核对当前连接。切换热点可点「打开系统 Wi-Fi」，加入仪表热点后返回确认。应用内「扫描 AP 仪表」需要精确位置权限。不要选择家庭或办公网络。不同固件可用方式可能不同。")
     if (isInstrument) append("\n\n3　检查仪表\n连接后可先点「动态测试图」。仪表上图案持续变化，说明视频链路可用。点「停止测试」，回首页启动本机 CarLife。")
     append("\n\n启动与切换\n启动后按车联组件提示操作，再回到 CarWithin。")
     if (isInstrument) append("手机预览只表示已收到画面，仪表还需连接。若只有测试图能显示，请检查车联组件和授权。")

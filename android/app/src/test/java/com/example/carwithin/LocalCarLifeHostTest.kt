@@ -36,6 +36,16 @@ class LocalCarLifeHostTest {
     }
 
     @Test
+    fun honorSetupDistinguishesManagerFromEnhancedComponent() {
+        val manager = setOf("com.hihonor.auto")
+        val both = manager + "com.baidu.carlife.honor"
+        assertEquals(true, LocalCarLifeHost.needsHonorSetup(manager::contains))
+        assertEquals(false, LocalCarLifeHost.needsHonorSetup(both::contains))
+        assertEquals(false, LocalCarLifeHost.honorAdapterNeedsSeparateHost(both::contains))
+        assertEquals(false, LocalCarLifeHost.needsHonorSetup(emptySet<String>()::contains))
+    }
+
+    @Test
     fun honorCarConnectIsVisibleButRequiresExplicitSelection() {
         val honor = setOf("com.hihonor.auto", "com.baidu.carlife.honor")
         val hosts = LocalCarLifeHost.installed(honor::contains)

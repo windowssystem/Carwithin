@@ -13,27 +13,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
-private val hardwareAddress = Regex("""(?i)\b(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}\b""")
-private val secretLine = Regex("""(?i)(?:password|passphrase|psk|token|密码|密钥|WIFI:S:|authorization)\s*[:=：]?.*""")
-internal fun logForSharing(text: String) = text.replace(hardwareAddress, "[MAC]").replace(secretLine, "[敏感内容已隐藏]")
-
 @Composable
 internal fun LogActions(service: ProjectionService?, state: ProjectionState) {
     val logs = state.logs
-    val summary = state.diagnostics.summary(state, "Android " + android.os.Build.VERSION.RELEASE +
-        " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
     val context = LocalContext.current
+    val host = state.diagnostics.host
+    val hostVersion = remember(context, host) { host?.installedVersion(context.packageManager) }
+    val summary = logForSharing(state.diagnostics.summary(state, "Android " + android.os.Build.VERSION.RELEASE +
+        " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        val snapshot = summary
+        val version = hostVersion
         busy = true
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val text = logForSharing(requireNotNull(service).retainedLog())
-                    require(text.isNotBlank())
+                    val text = diagnosticLogForSharing(snapshot, version, requireNotNull(service).retainedLog(),
+                        "留存日志（含此前会话，记录时间以日志为准）")
                     requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(text) }
                 }
                 note = "已导出留存日志"
@@ -57,10 +57,8 @@ internal fun LogActions(service: ProjectionService?, state: ProjectionState) {
         Row {
             TextButton({
                 note = runCatching {
-                    val clip = ClipData.newPlainText("CarWithin", logForSharing(logs.joinToString("\n")))
-                    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                    "已复制 " + logs.size + " 条日志"
+                    copyConnectionLog(context, summary, hostVersion, logs)
+                "已复制 " + logs.size + " 条日志"
                 }.getOrDefault("复制失败，请导出文件")
             },enabled = logs.isNotEmpty()) { Text("复制日志") }
             TextButton({
@@ -68,8 +66,15 @@ internal fun LogActions(service: ProjectionService?, state: ProjectionState) {
                     .onFailure { note = "无法打开文件选择器" }
             },enabled = !busy && service != null) { Text(if (busy) "导出中…" else "导出日志") }
         }
-        Text(note.ifBlank { "复制当前列表，导出全部留存日志。分享前请检查设备名称、地址等信息。" },
+        Text(note.ifBlank { "复制最近日志或导出全部留存日志。两者都附上当前诊断摘要，分享前请检查内容。" },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider()
+}
+
+internal fun copyConnectionLog(context: android.content.Context, summary: String, version: String?, logs: List<String>) {
+    val clip = ClipData.newPlainText("CarWithin", diagnosticLogForSharing(summary, version,
+        logs.asReversed().joinToString("\n"), "最近连接日志"))
+    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }

@@ -29,12 +29,17 @@ public final class P2pController {
     private Target target;
     private Route route;
     private int generation, verification;
+    private long enabledSince;
+
+    // A Wi-Fi toggle can deliver several transient enabled/disabled pairs on MagicOS.
+    public long enabledSince() { return enabledSince; }
     private boolean closed, connecting, awaitingGroup, requestedConnection, scanning;
     private final BroadcastReceiver receiver=new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String a=i.getAction();
             if(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(a)) {
                 boolean enabled=i.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE,-1)==WifiP2pManager.WIFI_P2P_STATE_ENABLED;
+                enabledSince = enabled ? SystemClock.elapsedRealtime() : -1L;
                 listener.log(enabled?"P2P 可用":"P2P 未启用，请检查 Wi-Fi 和系统定位开关");
                 if(!enabled)fail("请开启 Wi-Fi 后重试");
             } else if(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION.equals(a))refreshPeers();
@@ -66,6 +71,13 @@ public final class P2pController {
         if(context.checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED){listener.log("请先授予附近 Wi-Fi / 定位权限");return false;}
         return true;
     }
+    public void stopScan() {
+        if(!scanning)return;
+        scanning=false;
+        generation++;
+        if(ready())manager.stopPeerDiscovery(channel,null);
+    }
+
     public void scan() {
         if(connecting || route!=null || !ready())return;
         scanning=true;
@@ -75,7 +87,10 @@ public final class P2pController {
             @Override public void onSuccess(){if(current(gen))refreshPeers();}
             @Override public void onFailure(int reason){
                 if(!current(gen))return;
-                String message="P2P 扫描失败（"+reason+"），请检查 Wi-Fi 和定位开关";
+                scanning=false;
+                String message=reason==WifiP2pManager.BUSY
+                    ?"P2P 扫描失败：系统忙。若开着个人热点，请暂时关闭后重试"
+                    :"P2P 扫描失败（"+reason+"），请检查 Wi-Fi 和定位开关";
                 listener.log(message);
                 if(!connecting && route==null)listener.connectionStatus(message,false);
             }
@@ -117,8 +132,8 @@ public final class P2pController {
     public void connect(Target wanted, boolean automatic, boolean existingOnly) {
         if(!ready() || connecting)return;
         if(route!=null && route.target().equals(wanted))return;
+        stopScan();
         int gen=++generation;
-        scanning=false;
         requestedConnection=false;
         target=wanted;
         invalidate();
@@ -256,6 +271,7 @@ public final class P2pController {
     }
     private void invalidate(){verification++;route=null;listener.route(null);}
     public void disconnect() {
+        stopScan();
         final Target previous=requestedConnection ? target : null;
         final boolean pending=connecting;
         fail("已断开 P2P");
@@ -271,6 +287,7 @@ public final class P2pController {
         }
     }
     public void close() {
+        stopScan();
         generation++;closed=true;main.removeCallbacksAndMessages(null);invalidate();context.unregisterReceiver(receiver);
         if(channel!=null) {if(Build.VERSION.SDK_INT>=27)channel.close();channel=null;}
     }

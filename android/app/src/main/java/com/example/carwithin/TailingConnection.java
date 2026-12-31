@@ -546,6 +546,12 @@ final class TailingConnection implements AutoCloseable {
                     if (!profile.ufr150Vvl()) continue;
                 }
                 case 0x10450 -> {
+                    // SR250GT advertises no clock correction. Do not send a time value
+                    // or an empty timestamp that firmware could interpret as epoch zero.
+                    if (profile.vogeSr250Gt()) {
+                        listener.log("无极 SR250GT 已跳过仪表校时请求 0x10450");
+                        continue;
+                    }
                     if (!profile.hondaWake() && !profile.hondaTft() && !profile.rc401() && !profile.easyConnBle() && !profile.usesMtxHandshake()
                         && !profile.zontes150D() && !profile.nwt150Pro2025()) continue;
                     listener.log("EasyConn 10922 收到时间同步 0x10450");

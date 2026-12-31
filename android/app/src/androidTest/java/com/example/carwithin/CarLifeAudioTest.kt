@@ -28,6 +28,35 @@ class CarLifeAudioTest {
         } finally { audio.close() }
     }
 
+    @Test fun mediaRecoversAfterSupplyGap() {
+        val audio = CarLifeAudio(null, navigation = false, excludeFromCapture = true, oppoMedia = true)
+        try {
+            val frame = ByteArray(441 * 4) // 10 ms of silent stereo PCM
+            audio.configure(44100, 2, 16)
+            fun feed(n: Int) {
+                repeat(n) {
+                    audio.accept(frame, false)
+                    Thread.sleep(10)
+                }
+            }
+            feed(85)
+            val player = field(audio, "track")
+            val track = field(player, "track") as android.media.AudioTrack
+            val first = track.playbackHeadPosition
+            val before = track.underrunCount
+            Thread.sleep(235)
+            feed(95)
+            val after = track.playbackHeadPosition
+            android.util.Log.i("CarWithinProbe", "route=${track.routedDevice?.type} head=$first->$after " +
+                "underruns=$before->${track.underrunCount} speed=${track.playbackParams.speed}")
+            org.junit.Assert.assertTrue("media failed to start", first > 0)
+            assertEquals(1f, track.playbackParams.pitch, 0.001f)
+            org.junit.Assert.assertTrue(track.playbackParams.speed in 0.989f..1.001f)
+            org.junit.Assert.assertTrue("media did not resume", after > first)
+            org.junit.Assert.assertSame(player, field(audio, "track"))
+        } finally { audio.close() }
+    }
+
     @Test fun deadPlayerRebuiltAndValidRepeatedFormatReused() {
         val audio = CarLifeAudio(null, navigation = false)
         val frame = ByteArray(4096)

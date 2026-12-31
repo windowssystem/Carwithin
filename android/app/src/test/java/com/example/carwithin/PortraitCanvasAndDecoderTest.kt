@@ -8,6 +8,21 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 class PortraitCanvasAndDecoderTest {
+    @Test fun mtLandscapeUsesMtxHandshakeWithoutPortraitOrLegacyDefaults() {
+        val model = InstrumentModel.CFMOTO_800MT_COMPAT
+        val profile = requireNotNull(model.profile)
+        assertEquals(1280 to 656, instrumentCanvas(profile, OutputDisplayArea()))
+        assertEquals(30, profile.fps())
+        assertTrue(profile.usesMtxHandshake() && profile.controlHeartbeat())
+        assertTrue(model.usesNamedAp && model.matches("DIRECT-CFMOTO_ABCD") && model.hasInstrumentQr)
+        assertTrue(!CarLifeResolutionMode.MTX_NATIVE.availableFor(model))
+        val legacy = requireNotNull(InstrumentModel.CFMOTO_800MT.profile)
+        assertEquals(1280 to 720, instrumentCanvas(legacy, OutputDisplayArea()))
+        assertTrue(!legacy.usesMtxHandshake())
+        val portrait = requireNotNull(InstrumentModel.CFMOTO_800MTX.profile)
+        assertEquals(448 to 736, portrait.width() to portrait.height())
+    }
+
     @Test fun oddCropWithInterleavedChromaUsesAbsoluteColumn() {
         val colors = IntArray(4)
         val y = ByteBuffer.wrap(ByteArray(6) { 128.toByte() })

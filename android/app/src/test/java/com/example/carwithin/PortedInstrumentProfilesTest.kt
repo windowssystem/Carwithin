@@ -14,6 +14,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PortedInstrumentProfilesTest {
+    @Test fun sr250GtSkipsClockButStillAnswersNextControlRequest() {
+        val listener = object : MirrorSession.Listener {
+            override fun stats(text: String) {}
+            override fun log(text: String) {}
+            override fun finished() {}
+        }
+        TailingConnection(null, null, requireNotNull(InstrumentModel.VOGE_SR250GT.profile), listener).use { link ->
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+                Socket("127.0.0.1", server.localPort).use { client ->
+                    client.soTimeout = 2000
+                    server.accept().use { peer ->
+                        val worker = Thread { try { link.easyConnControl(peer) } catch (_: IOException) {} }
+                        worker.start()
+                        client.getOutputStream().apply {
+                            write(TailingProtocol.message(0x10450, 1, null))
+                            write(TailingProtocol.message(0x10690, 2, null))
+                            flush()
+                        }
+                        val reply = TailingProtocol.read(client.getInputStream(), true)
+                        assertEquals(0x10691 to 2, reply.command() to reply.id())
+                        client.close()
+                        worker.join(1500)
+                        assertFalse(worker.isAlive)
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun travel23UsesAlignedGeometryAndItsOwnEncoderField() {
         val request = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)

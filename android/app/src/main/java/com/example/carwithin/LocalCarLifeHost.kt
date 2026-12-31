@@ -60,8 +60,13 @@ internal enum class LocalCarLifeHost(
                 else log("请在 vivo 智能车载中手动打开无线连接")
             }
             HONOR -> {
-                menu()
-                log("请先连接蓝牙设备，再在荣耀车联中打开「无线 WLAN 连接」并点击「开始连接」")
+                val opened = component("com.hihonor.auto.settings.ManagerActivity") ||
+                    action("com.hihonor.auto.action.CAR_LIFE_MANAGER_VIEW") || menu()
+                if (opened) log("已打开荣耀车联，请按提示安装增强版或选择「无线 WLAN 连接」")
+                else {
+                    log("无法直接打开荣耀车联，请从系统设置进入荣耀车联")
+                    android.widget.Toast.makeText(activity, "请在系统设置中打开荣耀车联", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
             BAIDU_CARLIFE -> {
                 if (component("com.baidu.carlife.CarlifeActivity") || menu()) {
@@ -80,6 +85,11 @@ internal enum class LocalCarLifeHost(
         ))) || open(Intent("miui.intent.action.UCAR_CONNECT_SETTINGS").setPackage(packageName))
     }
 
+    @Suppress("DEPRECATION")
+    fun installedVersion(manager: PackageManager): String? = runCatching {
+        manager.getPackageInfo(packageName, 0).versionName
+    }.getOrNull()
+
     companion object {
         private const val HONOR_CARLIFE_ADAPTER = "com.baidu.carlife.honor"
 
@@ -97,7 +107,10 @@ internal enum class LocalCarLifeHost(
         }
 
         fun honorAdapterNeedsSeparateHost(hasPackage: (String) -> Boolean): Boolean =
-            hasPackage(HONOR_CARLIFE_ADAPTER) && resolve(null, installed(hasPackage)) == null
+            hasPackage(HONOR_CARLIFE_ADAPTER) && installed(hasPackage).isEmpty()
+
+        fun needsHonorSetup(hasPackage: (String) -> Boolean): Boolean =
+            hasPackage(HONOR.packageName) && !hasPackage(HONOR_CARLIFE_ADAPTER)
 
         fun resolve(preferred: LocalCarLifeHost?, available: List<LocalCarLifeHost>): LocalCarLifeHost? =
             preferred?.takeIf { it in available } ?: available.firstOrNull { it != HONOR }

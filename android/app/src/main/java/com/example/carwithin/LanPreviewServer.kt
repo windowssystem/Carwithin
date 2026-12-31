@@ -25,6 +25,7 @@ internal class LanPreviewServer(
     private val audio: BrowserAudioFeed? = null,
     private val requestKeyframe: () -> Unit = {},
     private val enableJpeg: () -> Unit = {},
+    private val onVideoSent: (String) -> Unit = {},
     private val batteryOverlay: (Int, Int) -> ByteArray? = { _, _ -> null },
 ) : AutoCloseable {
     private val token = UUID.randomUUID().toString()
@@ -34,6 +35,17 @@ internal class LanPreviewServer(
             throw failure
         }
     }
+    // Report completed writes, not just a loaded HTML page or a listening socket.
+    private class VideoPulse(private val format: String, private val notifySent: (String) -> Unit) {
+        private var last: Long? = null
+        fun sent() {
+            val now = System.nanoTime()
+            if (last?.let { now - it < 1_000_000_000L } == true) return
+            last = now
+            notifySent(format)
+        }
+    }
+
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val workers = ThreadPoolExecutor(0, 8, 30, TimeUnit.SECONDS, SynchronousQueue())
     private val acceptThread = Thread(::accept, "CarWithin LAN preview")
@@ -105,7 +117,9 @@ internal class LanPreviewServer(
             }
             request[0] == "GET" && path == "/$token/avc" && avc != null -> {
                 socket.tcpNoDelay = true
+                val pulse = VideoPulse("H.264", onVideoSent)
                 val viewer = avc.join()
+                var sentHeader = false
                 try {
                     output.ascii("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
                     output.flush()
@@ -115,6 +129,8 @@ internal class LanPreviewServer(
                         if (viewer.closed || packet.isEmpty()) break
                         output.write(packet)
                         output.flush()
+                        // The first packet only advertises the codec and MP4 initialization.
+                        if (sentHeader) pulse.sent() else sentHeader = true
                     }
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
@@ -162,6 +178,7 @@ internal class LanPreviewServer(
     private fun stream(output: OutputStream) {
         output.ascii("HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")
         output.flush()
+        val pulse = VideoPulse("MJPEG", onVideoSent)
         var last = -1L
         while (!server.isClosed) {
             val started = System.nanoTime()
@@ -172,6 +189,7 @@ internal class LanPreviewServer(
                 output.write(jpeg)
                 output.ascii("\r\n")
                 output.flush()
+                pulse.sent()
                 last = frame.first
             }
             val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)

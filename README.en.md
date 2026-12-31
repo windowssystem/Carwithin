@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.md) · [Website](https://www.carwithin.top/) · [Download](#download-and-install) · [Check compatibility](#dashboard-compatibility) · [Quick start](#quick-start) · [Report an issue](https://github.com/xmz28/CarWithin/issues)
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![iOS 1.5.0](https://img.shields.io/badge/iOS-v1.5.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.5.0) [![Android 1.4.1](https://img.shields.io/badge/Android-v1.4.1-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.1) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#download-and-install) [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3d9966)](#download-and-install) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#quick-start) [![iOS 1.5.0](https://img.shields.io/badge/iOS-v1.5.0-3366cc)](https://github.com/xmz28/CarWithin/releases/tag/v1.5.0) [![Android 1.5.0](https://img.shields.io/badge/Android-v1.5.0-278461)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 **CarWithin brings navigation and music to your phone or a compatible dashboard.** Run CarPlay on your iPhone, in a browser or on a wireless CarLife head unit. Android receives CarLife on the same phone and supports touch input and Wi-Fi Direct dashboard streaming.
 
@@ -13,7 +13,7 @@
 | Platform | Package | Release notes | Source |
 | --- | --- | --- | --- |
 | iOS / iPadOS 16+ | [IPA](https://github.com/xmz28/CarWithin/releases/download/v1.5.0/CarWithin-1.5.0-unsigned.ipa) | [1.5.0 (34)](https://github.com/xmz28/CarWithin/releases/tag/v1.5.0) | [tar.gz](https://github.com/xmz28/CarWithin/releases/download/v1.5.0/CarWithin-1.5.0-source.tar.gz) |
-| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1.apk) | [1.4.1 (16)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.1) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1-source.zip) |
+| Android 8+ | [APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0.apk) | [1.5.0 (17)](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0) | [ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0-source.zip) |
 
 **iOS** requires signing. Reuse your bundle ID and compatible signing credentials for upgrades. **Android** needs a compatible provider such as Xiaomi CarWith or Baidu CarLife+.
 
@@ -31,7 +31,7 @@
 
 - Requires Android 8.0+. Running CarLife on the same phone requires a compatible CarLife component. Existing users can update under Settings → About → Check for updates.
 
-**Android 1.4.1** adds seven experimental presets or compatibility options, guides users to install Baidu CarLife+ when needed, and improves projection responsiveness with the screen off. [Android guide](android/README.en.md)
+**Android 1.5.0** adds nearby dashboard discovery, quicker reconnection and a fullscreen menu. Browser projection starts at 720p in automatic mode. [Android guide](android/README.en.md)
 
 [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/latest)
 

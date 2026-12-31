@@ -15,6 +15,7 @@ internal data class ProjectionDiagnostics(
     val pxcSummary: String? = null,
     val media: String = "未收到数据",
     val navigation: String = "未收到数据",
+    val bluetoothMedia: BluetoothMedia = BluetoothMedia.UNSEEN,
 ) {
     fun begin(route: String, pattern: Boolean) = copy(
         path = route, test = pattern, negotiated = false, submitted = false, replied = false, failure = null, pxcSummary = null
@@ -26,6 +27,8 @@ internal data class ProjectionDiagnostics(
         path == null && !state.connected && state.peers.isNotEmpty() -> "已发现附近设备，等待选择并连接仪表"
         path == null && !state.connected -> "等待发现并选择仪表"
         path == null -> "已连接仪表网络，等待启动投屏"
+        state.honorStalled -> "荣耀车联停在启动页"
+        state.honorRetrying -> "等待荣耀车联重新确认"
         submitted -> "已向仪表输出提交画面，实车显示待确认"
         !negotiated && (state.imported?.profile ?: state.model.profile)?.easyConn() == true -> "等待仪表握手"
         !test && sourceSize == null -> "等待 CarLife 视频首帧"
@@ -50,9 +53,31 @@ internal data class ProjectionDiagnostics(
         appendLine(if (test) "来源 · 动态测试图" else "CarLife 首帧 · " + (sourceSize ?: "未收到"))
         if (!test) {
             appendLine("媒体 · " + media)
+            if (bluetoothMedia != BluetoothMedia.UNSEEN) appendLine("蓝牙媒体通道 · " + bluetoothMedia.label)
             append("导航 · " + navigation)
         }
     }.trimEnd()
+}
+
+// AudioManager exposes available outputs. Only AudioTrack can confirm actual playback.
+internal enum class BluetoothMedia(val label: String) {
+    UNSEEN("未检测到"), AVAILABLE("可用"), LOST("已断开"), RESTORED("已恢复");
+
+    fun observe(available: Boolean): BluetoothMedia = when {
+        available && (this == LOST || this == RESTORED) -> RESTORED
+        available -> AVAILABLE
+        this == UNSEEN -> UNSEEN
+        else -> LOST
+    }
+}
+
+// Jovi accepts a call-only connection. This is not evidence of a working music route.
+internal fun isJoviBluetoothOutput(type: Int) =
+    type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || isBluetoothMedia(type)
+
+internal fun isBluetoothMedia(type: Int) = when (type) {
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> true
+    else -> false
 }
 
 internal fun outputProblem(message: String) = when {

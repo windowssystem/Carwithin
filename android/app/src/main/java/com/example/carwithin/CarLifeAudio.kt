@@ -36,6 +36,7 @@ internal class CarLifeAudio(
     private val navigation: Boolean,
     private val report: (String) -> Unit = {},
     private val excludeFromCapture: Boolean = false,
+    private val oppoMedia: Boolean = false,
     private val physicalOutput: (() -> AudioDeviceInfo?)? = null,
     private val phoneUsage: Int = if (navigation) AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
         else AudioAttributes.USAGE_MEDIA,
@@ -187,11 +188,14 @@ internal class CarLifeAudio(
             // Reduce only that threshold for short prompts, leaving media capacity intact.
             runCatching { output.setBufferSizeInFrames(rate / 20) } // 50 ms, clamped by the device
         }
-        runCatching { physicalOutput?.invoke() }.getOrNull()?.let { device ->
+        val preferred = runCatching { physicalOutput?.invoke() }.getOrNull()
+        val applied = preferred?.takeIf { device ->
             val accepted = output.setPreferredDevice(device)
             Log.i("CarWithinAudio", "本机音频输出偏好类型 ${device.type}，系统接受：$accepted")
+            accepted
         }
-        return PhoneAudioOutput(output, bytesPerSecond, minOf(targetBuffer, output.bufferSizeInFrames * channels * 2), report)
+        return PhoneAudioOutput(output, bytesPerSecond, minOf(targetBuffer, output.bufferSizeInFrames * channels * 2),
+            report, media = oppoMedia && !navigation, initialDeviceId = applied?.id)
     }
 
     // A navigation end marker often follows the final PCM packet immediately.
@@ -240,12 +244,16 @@ internal class CarLifeAudio(
 /** AudioTrack backpressure stays off the CarLife socket thread. */
 private class PhoneAudioOutput(
     private val track: AudioTrack,
-    bytesPerSecond: Int,
+    private val bytesPerSecond: Int,
     private val bufferBytes: Int,
     private val report: (String) -> Unit,
+    private val media: Boolean,
+    initialDeviceId: Int?,
 ) : AutoCloseable {
     private val queue = ArrayBlockingQueue<ByteArray>(32)
-    private val prebufferTarget = minOf(maxOf(1, (bytesPerSecond * 150L / 1000L).toInt()), maxOf(1, bufferBytes / 2))
+    private var preferredId = initialDeviceId
+    private val prebufferMs = if (media) 300L else 150L
+    private val prebufferTarget = minOf(maxOf(1, (bytesPerSecond * prebufferMs / 1000L).toInt()), maxOf(1, if (media) bufferBytes * 2 / 3 else bufferBytes / 2))
     @Volatile private var closed = false
     @Volatile private var finishing = false
     val isClosed: Boolean get() = closed || finishing
@@ -259,7 +267,10 @@ private class PhoneAudioOutput(
     }
 
     fun route(device: AudioDeviceInfo?) {
-        if (!closed) runCatching { track.setPreferredDevice(device) }
+        // Virtual device changes can generate more callbacks. Reapplying the same
+        // preference can invalidate both the playback and capture tracks on ColorOS.
+        if (closed || preferredId == device?.id) return
+        if (runCatching { track.setPreferredDevice(device) }.getOrDefault(false)) preferredId = device?.id
     }
 
     fun send(pcm: ByteArray) {
@@ -280,6 +291,20 @@ private class PhoneAudioOutput(
                 lastRoute = route
                 report("最近输出至" + audioDestination(route))
                 Log.i("CarWithinAudio", "手机音频路由类型 $route")
+            }
+            // Do not pause to refill. On ColorOS that can also stall the capture mix.
+            var supply = if (media) MediaSupply(bytesPerSecond, bufferBytes) else null
+            fun checkSupply(written: Int) {
+                val controller = supply ?: return
+                val count = track.underrunCount
+                val speed = controller.update(android.os.SystemClock.elapsedRealtime(), written, count) ?: return
+                try {
+                    track.playbackParams = track.playbackParams.setPitch(1f).setSpeed(speed)
+                    Log.i("CarWithinAudio", "媒体欠载累计 $count 次，播放速率 $speed")
+                } catch (failure: RuntimeException) {
+                    supply = null
+                    Log.w("CarWithinAudio", "设备不支持媒体速率调整", failure)
+                }
             }
             var playing = false
             var buffered = 0
@@ -302,16 +327,19 @@ private class PhoneAudioOutput(
                         // Upstream stopped sending frames without an explicit stop message; stop cleanly
                         // so queued audio finishes playing without AudioFlinger spinning in ACTIVE underrun.
                         track.stop()
+                        supply?.reset()
                         playing = false
                         buffered = 0
                     } else if (buffered > 0) {
                         track.play()
+                        checkSupply(buffered)
                         observeRoute()
                         playing = true
                     }
                     continue
                 }
                 if (frame.isEmpty()) continue
+                val primed = if (playing) 0 else buffered
                 if (!playing && buffered + frame.size >= bufferBytes) {
                     track.play()
                     playing = true
@@ -334,7 +362,10 @@ private class PhoneAudioOutput(
                         playing = true
                     }
                 }
-                if (playing) observeRoute()
+                if (playing) {
+                    observeRoute()
+                    checkSupply(primed + written)
+                }
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()

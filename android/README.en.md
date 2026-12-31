@@ -4,6 +4,18 @@
 
 CarWithin receives the system CarLife interface on the same Android phone and provides local preview, touch input, and Wi-Fi Direct projection to compatible dashboards.
 
+## Getting started with 1.5.0
+
+[APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0.apk) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0-source.zip) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0)
+
+- Open Projection target to search by brand or model, pick a recent vehicle, or import presets from the bottom of the list.
+- Under Settings, open Dashboard connection for pairing and tests, or Picture and layout for resolution, frame rate and supported display areas.
+- Select browser resolution on the home screen or in Picture and layout. Automatic mode starts at 720p on first use and follows the receiving window. Fixed 480p, 720p, 1080p and experimental 2K modes apply only to the browser.
+- Tap the size above the preview to save for next time or reconnect immediately on supported hosts. The negotiated size may differ from the request. The MJPEG fallback limits the longer edge to 960 pixels.
+- Open Connection details to check local video, the receiver and sound. Sending video confirms that data was written to the network. Check the receiving screen for actual playback. The survey and log export are under Settings → Feedback and diagnostics.
+- Experimental presets include the 2024 Rong 250 Deluxe and a 1280×656 CFMOTO 800MT landscape option with the MT-X handshake. Keep the original profile if it works. Choose 800MT-X for portrait. Never use the 820R street bike profile on an 820RR.
+- The Voge SR250GT preset skips clock synchronization pending firmware verification.
+
 
 ## Changes in 1.4.1
 
@@ -16,24 +28,24 @@ CarWithin receives the system CarLife interface on the same Android phone and pr
 
 ## Changes in 1.4.0
 
-- Copy a summary from Settings → Diagnostics and experiments → Connection log to see the connection stage, handshake, first CarLife frame, dashboard response, frame submission and most recent media and navigation outputs. Check the dashboard itself to confirm the picture. Shared protocol errors no longer name an unrelated brand.
+- Copy a summary from Settings → Feedback and diagnostics → Connection log to see the connection stage, handshake, first CarLife frame, dashboard response, frame submission and most recent media and navigation outputs. Check the dashboard itself to confirm the picture. Shared protocol errors no longer name an unrelated brand.
 - Manual and automatic checks start with GitHub. After five seconds the app also checks the Android folder on Quark Drive while GitHub continues. Network errors start the fallback immediately. The total wait is capped at 12 seconds.
 - Manual checks can show the Quark listing first and fill in GitHub release notes on the same screen. The backup link stays if the version and build match. Quark downloads open externally and may require sign-in. In-app installation keeps its existing verification checks.
 - Automatic checks only prompt on an idle home screen. If GitHub times out or has a network error, Quark can prompt for a newer build that has not been ignored. If neither service responds, the check stays silent.
 
 - [2026 SYM Husky 150 (experimental)](https://github.com/xmz28/CarWithin/pull/401) uses an 800×352 canvas. Open the dashboard connection screen, read its QR code, join your SmartWF- hotspot in system Wi-Fi settings and confirm it in the app.
-- [Likemoto Gobi 250 (experimental)](https://github.com/xmz28/CarWithin/pull/405) requires P2P pairing on first use. Exit MotoFUN, open the dashboard connection screen, scan for your EASYCONN_5G- device in Output settings and connect before starting CarLife.
+- [Likemoto Gobi 250 (experimental)](https://github.com/xmz28/CarWithin/pull/405) requires P2P pairing on first use. Exit MotoFUN, open the dashboard connection screen, scan for your EASYCONN_5G- device in Dashboard connection and connect before starting CarLife.
 - Swipe left from the middle of the right edge to open the [fullscreen menu](https://github.com/xmz28/CarWithin/pull/371). It offers exit, picture-in-picture on supported devices and stop controls.
 - Experimental NIU NX Wind Pro output uses 800×480 H.264 video based on [#326](https://github.com/xmz28/CarWithin/pull/326). Connect to the vehicle network first. The preset does not provide Wi-Fi passwords, Bluetooth wake-up or factory account pairing. Verify the full name and address before selecting a P2P peer manually.
 - On the Voge SR250GT 2nd Gen Pro 7-inch preset, stop projection and open Settings → Display area to reserve space for dashboard icons at the left and bottom. Adjust the margins or restore defaults as needed. Vehicle warnings remain visible.
 - AMap now recognizes the standalone Baidu CarLife+ presentation display when Android makes it accessible. Check diagnostics for display visibility and app launch restrictions.
 
-- The CFMOTO 800MT-X remembers its own canvas size. Stop projection to try the native 448×736 portrait option under Settings → Navigation → Canvas resolution. Switch back to the default 672×1104 Smooth option if the host rejects the size or text is difficult to read.
+- The CFMOTO 800MT-X remembers its own canvas size. Stop projection to try the native 448×736 portrait option under Settings → Picture and layout → Canvas resolution. Switch back to the default 672×1104 Smooth option if the host rejects the size or text is difficult to read.
 - When full AMap is enabled, the home screen shows progress and explains why the map could not launch on the dashboard display.
 
 ## Importing presets and sharing logs
 
-Stop projection and open Settings → Vehicle presets. Import a file or GitHub link, scan a QR code or select an image. Check the source before saving. Select the dashboard hotspot and follow the password hint if provided. Confirm the network in Android. Open Diagnostics to copy recent messages or export retained logs. Review device details before sharing.
+Stop projection and open Projection target → Import and manage presets. Import a file or GitHub link, scan a QR code or select an image. Check the source before saving. Select the dashboard hotspot and follow the password hint if provided. Confirm the network in Android. Open Diagnostics to copy recent messages or export retained logs. Review device details before sharing.
 
 ## Changes in 1.3.0
 
@@ -46,26 +58,28 @@ Stop projection and open Settings → Vehicle presets. Import a file or GitHub l
 
 ## Download and install
 
-The current public version is **1.4.1 (build 16)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife can use OPPO Car+, Xiaomi CarWith, vivo Jovi InCar, or standalone Baidu CarLife+. Projection, music playback, and restart recovery were previously tested with a Redmi K30 5G on Android 13, standalone Baidu CarLife+ 8.9.5, and a standard 5-inch Ninebot dashboard. Other combinations require device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.1)
+The current public version is **1.5.0 (build 17)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife can use OPPO Car+, Xiaomi CarWith, vivo Jovi InCar, or standalone Baidu CarLife+. Projection, music playback, and restart recovery were previously tested with a Redmi K30 5G on Android 13, standalone Baidu CarLife+ 8.9.5, and a standard 5-inch Ninebot dashboard. Other combinations require device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0)
 
 On Huawei or HONOR phones, if the dashboard stops refreshing with the app in the background or the screen off, open the instructions on the home screen. In App launch settings, allow background activity for CarWithin and the CarLife host.
 
+On the HONOR 50 running MagicOS 8.0, the development build worked with HONOR Car Connect and CarLife+ Enhanced 8.5.2. With a mainland Chinese SIM inserted, this phone offered one-tap installation of the add-on. Return to CarWithin, start local CarLife, connect Bluetooth, then select Wireless WLAN and confirm Start Connection. The PC received 720p video and responded to page changes with the phone screen off for two minutes. The 5-inch Ninebot test also reused an existing Wi-Fi Direct group. HONOR may still ask for confirmation after automatic startup. If the preview stays on the HONOR logo, stop CarLife, check Bluetooth, restart projection and confirm Wireless WLAN as above.
+
 If a public version is installed, open Settings → About → Check for updates or install this APK over it. The app checks both standalone Android releases and shared releases with Android update metadata. Download and install verifies the package before Android asks for confirmation. Quark downloads open externally.
 
-Use **Settings → Feedback** to report your phone, CarLife host, dashboard firmware and test results.
+Use **Settings → Feedback and diagnostics** to report your phone, CarLife host, dashboard firmware and test results.
 
 ## Quick start
 
-1. Enable Wi-Fi on the phone and put the dashboard into its projection or connected navigation mode.
-2. From CarWithin's home screen, open Current output, select the dashboard profile, scan, and connect to your dashboard. Grant Android's nearby-device or location permission when prompted.
-3. Return home and tap Start local CarLife. Under Settings → CarLife, keep automatic host selection or select an installed host. Follow its connection prompts, then return to CarWithin to view the interface or enter full screen. The app sends video to the connected dashboard and tries to reconnect to the last verified dashboard on a later launch.
-4. If the dashboard stays blank, try the moving test pattern in Current output. Stop CarLife from the home screen when finished.
+1. Park first. Select a dashboard or phone preview and browser. For browser access, join the same network and open the address on the home screen.
+2. For a dashboard, choose the model and size and enable the vehicle’s projection mode. Allow nearby devices or location when prompted. A Ninebot name alone cannot identify screen size.
+3. Confirm the correct Wi-Fi Direct device, or join the vehicle hotspot in system settings and return to the app. Follow the prompts from the selected CarLife host.
+4. Check Connection details and the dashboard itself. Swipe left from the right edge in fullscreen. Stop CarLife before changing profiles.
 
 After opening the app once, you can long-press the CarWithin launcher icon and select Start CarLife or Stop CarLife.
 
 Settings offers 20, 30, and 60 FPS for local CarLife. Actual rates depend on the phone and dashboard. Other profiles use their own presets.
 
-Under Settings → Picture and sound → Display area, adjust and preview the margins for each dashboard model or restore the defaults.
+Under Settings → Picture and layout → Display area, adjust and preview the margins for each dashboard model or restore the defaults.
 
 ### Picture, audio and connection settings
 
@@ -108,12 +122,12 @@ Park first and exit the manufacturer's projection app. These experimental profil
 
 Select your dashboard before starting CarLife. The default canvas follows the usable panel area and rotation. Full-map Amap and CFMOTO 800MT-X retain their resolution settings.
 
-With standalone Baidu CarLife+, resize the primary browser window or switch to full screen and let the window settle. A significant change restarts the local CarLife session and may briefly interrupt video or audio. Other hosts use the saved browser size at the next launch. The host may adjust the requested size.
+With standalone Baidu CarLife+, resize the primary browser window or switch to full screen and let the window settle. A significant change restarts the local CarLife session and may briefly interrupt video or audio. Other hosts can use the saved size at the next launch. The development build also supports manual reconnection with OPPO Car+. The host may adjust the requested size.
 
 ### New experimental profiles in Android 1.1.5
 
 - **Voge SR250GT Gen 2 Pro, 7-inch**. Select the profile and open the dashboard pairing screen. Scan via Wi-Fi Direct and verify the name (e.g. `VOGE-3AA3`) and MAC address. The default canvas is 1024×608. A rider reported disconnects after roughly two and a half minutes. Long sessions still need testing on the actual dashboard.
-- **ZXMOTO 500RR**. Exit the manufacturer's projection app and join the dashboard Wi-Fi. Select 2025 (default gateway `192.168.13.1`) or 2026 (`192.168.21.1`). Verify the gateway before connecting with the current hotspot. Each model year saves its own gateway. Keep using the existing profile for the 820R.
+- **ZXMOTO 500RR**. Exit the manufacturer's projection app and join the dashboard Wi-Fi. Select 2025 (default gateway `192.168.13.1`) or 2026 (`192.168.21.1`). Verify the gateway before connecting with the current hotspot. Each model year saves its own gateway. The 820R profile is for the street bike only. Avoid this profile and its test pattern on the 820RR. A rider reported a dashboard freeze.
 
 After a successful CarLife video transfer, these new profiles can retry a dropped session once on the same network route. Test patterns and manual stops do not trigger retries. Please report the model year, dashboard firmware, time to first disconnect and whether projection recovered.
 
@@ -131,9 +145,11 @@ Full-map mode for Amap is optional under Settings → CarLife. Projection and to
 - CFMOTO 5-inch, 6.2-inch, 700MT-ADV, 800MT, 675SRR, and 500SR, plus Benelli TRK 502/702/702X.
 - Voge DS800X and SR150C, Zontes 368E, 368G, and 703RR, and QJMotor SRT550.
 
-The P2P scan lists the current connection first. AP-capable profiles include a hotspot scan below the P2P controls. Use Android Wi-Fi settings to join the dashboard network. For browser output, the viewing device can join the phone hotspot or the same trusted Wi-Fi network. Reopen the address shown on the home screen when the network changes.
+On first launch, choose a dashboard or preview on the phone or in a browser. Change your selection later from the home screen. Open Nearby Devices to check Wi-Fi Direct and your current Wi-Fi connection. Some dashboards switch from hotspot to Direct when you select Android on the dashboard. Search again after switching. Verify the name, address and model before connecting.
 
-The app also includes experimental Voge 250RR support based on [#143](https://github.com/xmz28/CarWithin/pull/143), a separate 1024×600 Tailing 7-inch profile, and local .cwprofile packages under Current output. Auto-start, dashboard input and volume key mappings are opt-in.
+CarWithin checks for an existing Wi-Fi Direct connection first. Disconnect it before switching vehicles. Tap the Wi-Fi card to join or switch networks in Android settings without granting location access to CarWithin. Android 13 and later use the Nearby devices permission for Direct. Older systems require precise location. Reading a hotspot name or manually scanning for hotspots can require precise location access and system location services. For browser output, the viewing device can join the phone hotspot or the same trusted Wi-Fi network. Reopen the address shown on the home screen when the network changes.
+
+The app also includes experimental Voge 250RR support based on [#143](https://github.com/xmz28/CarWithin/pull/143), a separate 1024×600 Tailing 7-inch profile, and local .cwprofile packages under Projection target. Auto-start, dashboard input and volume key mappings are opt-in.
 
 Select the matching dashboard profile first. For dashboard hotspots, join your dashboard in Android Wi-Fi settings, then use the current Wi-Fi hotspot option in CarWithin when available. For Wi-Fi Direct, open the dashboard's projection mode, scan, and verify its name and MAC address before connecting. Compatibility depends on the dashboard firmware and connection mode.
 
@@ -152,6 +168,10 @@ The 4.3-inch profile starts sending video after a valid heartbeat reply for the 
 
 Choose LAN browser output and start CarLife. Open the address shown on the home screen from a receiver on the same network. Select Wi-Fi audio in Sound settings to play sound on the receiver.
 
+Automatic mode first requests 1280×720 and remembers the last valid size reported by the main browser. Standalone Baidu CarLife+ reconnects automatically after a substantial resize. With OPPO Car+, keep CarWithin in the foreground and tap “应用新尺寸并重连” on the phone to apply the new size. Video and audio may pause briefly. The host determines the final size. Dashboard presets use separate sizing rules.
+
+**Bluetooth connected but no music?** Select phone or Bluetooth in Sound settings. On the OnePlus Ace 3, OPPO Car+ 16.27.2 may turn off Bluetooth media audio at startup while calls stay connected. Once video appears, open the paired device in system Bluetooth settings and enable media audio. If it switches off again, wait a few seconds and retry. Resume playback and check the last media output in Sound settings.
+
 In Settings → Battery & BMS, scan for a device, configure the battery card, or start recording ride voltage. The new ZEEHO, Shouqu, Kove, and Moto Morini profiles are experimental. New BMS devices still need hardware verification.
 
 ## Compatibility
@@ -166,7 +186,7 @@ In Settings → Battery & BMS, scan for a device, configure the battery card, or
 
 ## Build from source
 
-To reproduce the public APK, get the source from the `android-v1.4.1` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.4.1/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1-source.zip)
+To reproduce the public APK, get the source from the `android-v1.5.0` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.5.0/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0-source.zip)
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
@@ -174,4 +194,4 @@ To reproduce the public APK, get the source from the `android-v1.4.1` tag and op
 
 Use gradlew.bat on Windows. The Debug APK is under app/build/outputs/apk/debug/. Sign distributable builds with your own release key. Version name and build number are defined in app/build.gradle.kts.
 
-The project is distributed under the repository's [AGPL-3.0](../LICENSE). See the [Android third-party notices](https://github.com/xmz28/CarWithin/blob/android-v1.4.1/android/THIRD_PARTY_NOTICES.md).
+The project is distributed under the repository's [AGPL-3.0](../LICENSE). See the [Android third-party notices](https://github.com/xmz28/CarWithin/blob/android-v1.5.0/android/THIRD_PARTY_NOTICES.md).

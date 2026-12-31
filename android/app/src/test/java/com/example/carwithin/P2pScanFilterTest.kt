@@ -22,7 +22,7 @@ class P2pScanFilterTest {
     @Test
     fun showAllAllowsUnrecognizedNamesForManualSelection() {
         val five = InstrumentModel.NINEBOT_FIVE
-        assertFalse(ProjectionState().showAllP2pDevices)
+        assertFalse(ProjectionState().showAllBleDevices)
         assertFalse(five.matchesP2p("OtherPeer", false))
         assertTrue(five.matchesP2p("OtherPeer", true))
         assertFalse(five.matchesP2p(" ", true))
