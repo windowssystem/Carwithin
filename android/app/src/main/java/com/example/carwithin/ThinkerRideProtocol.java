@@ -20,6 +20,23 @@ import java.util.UUID;
 
 final class ThinkerRideProtocol {
     static final UUID SERVICE = UUID.fromString("0000e0ff-3c17-d293-8e48-14fe2e4da212");
+    // Travel 2024 variants from App/Kove24Protocol.swift (MapaX/KoveMirror, MIT).
+    static List<UUID> services(boolean kove24) {
+        if (!kove24) return java.util.Collections.singletonList(SERVICE);
+        return Arrays.asList(SERVICE,
+            UUID.fromString("0000e0ff-3c17-d293-8e48-14fe2e4da213"),
+            UUID.fromString("0000e0ff-3e17-d293-8e48-14fe2e4da212"),
+            UUID.fromString("0000e0ff-4017-d293-8e48-14fe2e4da212"));
+    }
+
+    static List<byte[]> initialControl(boolean kove24) {
+        if (!kove24) return java.util.Collections.singletonList(activationQuery());
+        return Arrays.asList(new byte[]{1,1,0,0,0,0}, new byte[]{1,0x11,0,0,0,0},
+            navigationQuery(1), navigationQuery(2),
+            controlJson("{\"msg_id\":27,\"func\":\"CAR_INFO\",\"act\":\"get_car_info\"}"),
+            activationQuery());
+    }
+
     static final byte[] KEEPALIVE = {2, 1, 0, 0, 0, 0};
     private static final int JSON = 0xeefd;
     private static final int MAX_CONTROL_BODY = 65536;
@@ -43,7 +60,29 @@ final class ThinkerRideProtocol {
 
     /** Reads one packet and returns whether the dashboard heartbeat needs an echo. */
     static boolean readControl(DataInputStream input) throws IOException {
-        int marker = input.readUnsignedShort();
+        return readControl(input, false);
+    }
+
+    static boolean readControl(DataInputStream input, boolean kove24) throws IOException {
+        int first = input.readUnsignedByte();
+        if (kove24) {
+            while (first == '\r' || first == '\n' || first == ' ' || first == '\t') first = input.readUnsignedByte();
+            if (first == '{') {
+                JsonStream stream = new JsonStream();
+                byte[] part = { (byte) first };
+                stream.append(part);
+                for (int i = 1; i < JsonStream.MAX_OBJECT_BYTES; i++) {
+                    part[0] = input.readByte();
+                    List<JSONObject> records = stream.append(part);
+                    if (!records.isEmpty()) {
+                        checkActivation(records.get(0));
+                        return false;
+                    }
+                }
+                throw new IOException("Kove24 控制消息过长");
+            }
+        }
+        int marker = (first << 8) | input.readUnsignedByte();
         int length = input.readInt();
         if (length < 0 || length > MAX_CONTROL_BODY) throw new IOException("ThinkerRide 控制长度异常");
         if (marker == 0x0201 && length == 0) return true;
@@ -56,11 +95,7 @@ final class ThinkerRideProtocol {
             try {
                 Object json = new JSONTokener(new String(body, StandardCharsets.UTF_8)).nextValue();
                 if (json instanceof JSONObject object) {
-                    Object active = object.opt("tucs");
-                    if ("TUC".equals(object.optString("func")) &&
-                        (Boolean.FALSE.equals(active) || active instanceof Number value && value.intValue() != 1)) {
-                        throw new IOException("仪表互联尚未激活，请先通过官方应用完成激活");
-                    }
+                    checkActivation(object);
                 } else if (!(json instanceof JSONArray)) {
                     throw new IOException("ThinkerRide 控制 JSON 无效");
                 }
@@ -71,11 +106,22 @@ final class ThinkerRideProtocol {
         return false;
     }
 
-    static byte[] handshake() {
+    private static void checkActivation(JSONObject object) throws IOException {
+        Object active = object.opt("tucs");
+        if ("TUC".equals(object.optString("func")) &&
+                (Boolean.FALSE.equals(active) || active instanceof Number value && value.intValue() != 1)) {
+            throw new IOException("仪表互联尚未激活，请先通过官方应用完成激活");
+        }
+    }
+
+    static byte[] handshake() { return handshake(false); }
+
+    static byte[] handshake(boolean kove24) {
         ByteBuffer packet = ByteBuffer.allocate(290);
         packet.put(new byte[]{1, 1, 0, 0, 0, 0, 1, 0x17, 0, 0, 0, 4, 0, 0, 0, 2, 1, 0x12, 0, 0, 1, 0});
         int nameEnd = packet.position() + 256;
-        packet.put("CarWithin".getBytes(StandardCharsets.US_ASCII));
+        // Fixed wire identifier used by the 2024 travel dashboard, not an account.
+        packet.put((kove24 ? "yahoo@yahoo.com" : "CarWithin").getBytes(StandardCharsets.US_ASCII));
         packet.position(nameEnd);
         packet.put(new byte[]{1, 0x0e, 0, 0, 0, 0, 1, 0x11, 0, 0, 0, 0});
         return packet.array();

@@ -86,8 +86,7 @@ internal enum class LocalCarLifeHost(
         @Suppress("DEPRECATION")
         fun installed(activity: Activity): List<LocalCarLifeHost> = installed { name ->
             try {
-                activity.packageManager.getPackageInfo(name, 0)
-                true
+                activity.packageManager.getApplicationInfo(name, 0).enabled
             } catch (_: PackageManager.NameNotFoundException) {
                 false
             }

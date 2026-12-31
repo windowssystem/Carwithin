@@ -41,6 +41,7 @@ internal class ThinkerRideBle(
     private val context: Context,
     private val address: String,
     private val byteCat: Boolean,
+    private val kove24: Boolean = false,
 ) {
     data class Device(val address: String, val name: String)
     data class ScanState(val devices: List<Device> = emptyList(), val status: String = "", val scanning: Boolean = false)
@@ -53,7 +54,12 @@ internal class ThinkerRideBle(
         private var callback: ScanCallback? = null
         private val timeout = Runnable { stop() }
 
-        fun start() {
+        fun clear() {
+            stop()
+            mutableState.value = ScanState()
+        }
+
+        fun start(kove24: Boolean = false) {
             stop()
             mutableState.value = ScanState()
             if (!hasPermissions(context, scan = true)) {
@@ -88,7 +94,7 @@ internal class ThinkerRideBle(
                 callback = candidate
                 mutableState.value = ScanState(status = "正在扫描仪表蓝牙…", scanning = true)
                 bleScanner.startScan(
-                    listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(ThinkerRideProtocol.SERVICE)).build()),
+                    ThinkerRideProtocol.services(kove24).map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() },
                     ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), candidate,
                 )
                 main.postDelayed(timeout, 15_000)
@@ -186,7 +192,9 @@ internal class ThinkerRideBle(
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) = current(gatt) {
             if (stopping) return@current
-            val service = gatt.getService(ThinkerRideProtocol.SERVICE)
+            val service = ThinkerRideProtocol.services(kove24).firstNotNullOfOrNull { id ->
+                gatt.getService(id)?.takeIf { it.getCharacteristic(WRITE) != null && it.getCharacteristic(NOTIFY) != null }
+            }
             if (status != BluetoothGatt.GATT_SUCCESS || service == null) {
                 fail("未找到仪表投屏蓝牙服务")
                 return@current
@@ -195,7 +203,8 @@ internal class ThinkerRideBle(
             val notify = service.getCharacteristic(NOTIFY)
             val descriptor = notify?.getDescriptor(CCCD)
             if (write == null || notify == null || descriptor == null ||
-                write.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE == 0) {
+                (write.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE == 0 &&
+                    (!kove24 || write.properties and BluetoothGattCharacteristic.PROPERTY_WRITE == 0))) {
                 fail("仪表蓝牙通道不完整")
                 return@current
             }
@@ -219,12 +228,18 @@ internal class ThinkerRideBle(
                 fail("无法订阅仪表蓝牙通知（$status）")
                 return@current
             }
-            val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            val time = localTime()
             enqueue("""{"msg_id":27,"func":"PAIR","act":"get_pairinfo"}""")
             enqueue("""{"msg_id":13}""")
             enqueue("""{"msg_id":25,"msg_type":18,"msg_source":2,"language":2}""")
             enqueue("""{"msg_id":11,"time":"$time","tag":-1}""")
-            handler.post(heartbeat)
+            if (kove24) {
+                // All three TCP listeners are ready before start(). This firmware
+                // need not send a pairing result when already paired.
+                enqueue("""{"msg_id":10,"item":2}""")
+                heartbeat.run()
+                beginMirror()
+            } else handler.post(heartbeat)
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
@@ -274,15 +289,29 @@ internal class ThinkerRideBle(
     }
 
     private fun received(gatt: BluetoothGatt, value: ByteArray) = current(gatt) {
-        if (stopping || confirmed) return@current
+        if (stopping || (confirmed && !kove24)) return@current
         for (message in assembler.append(value)) {
-            if (message.optString("act") != "send_pairresult" || (message.opt("result") as? Number)?.toInt() != 1) continue
-            confirmed = true
-            handler.removeCallbacks(pairingTimeout)
-            mirror(true) {
-                if (!stopping) handler.postDelayed({ if (!stopping) ready?.run() }, 400)
+            if (kove24 && message.optInt("msg_id") == 10 && message.optInt("item") == 4) {
+                enqueue("""{"msg_id":11,"time":"${localTime()}","tag":${message.optInt("tag", 0)}}""")
             }
-            break
+            if (message.optString("act") != "send_pairresult") continue
+            val result = (message.opt("result") as? Number)?.toInt() ?: continue
+            if (kove24 && result != 1) {
+                fail("仪表未同意配对，请在仪表确认后重试")
+                return@current
+            }
+            if (!kove24 && result == 1) beginMirror()
+        }
+    }
+
+    private fun localTime() = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+
+    private fun beginMirror() {
+        if (confirmed || ended.count == 0L) return
+        confirmed = true
+        handler.removeCallbacks(pairingTimeout)
+        mirror(true) {
+            if (!stopping) handler.postDelayed({ if (!stopping) ready?.run() }, 400)
         }
     }
 
@@ -296,11 +325,11 @@ internal class ThinkerRideBle(
         if (ended.count == 0L) return
         val bytes = json.toByteArray(Charsets.UTF_8)
         val packets = if (byteCat) {
-            if (maxWrite < ThinkerRideProtocol.ByteCat.FRAME_SIZE) {
+            if (!kove24 && maxWrite < ThinkerRideProtocol.ByteCat.FRAME_SIZE) {
                 fail("仪表蓝牙写入长度不足")
                 return
             }
-            framed.encode(bytes)
+            framed.encode(bytes).flatMap { if (it.size <= maxWrite) listOf(it) else ThinkerRideProtocol.rawChunks(it, maxWrite) }
         } else ThinkerRideProtocol.rawChunks(bytes, maxWrite)
         packets.forEachIndexed { index, packet -> pending.addLast(Write(packet, completed.takeIf { index == packets.lastIndex })) }
         pump()
@@ -312,7 +341,8 @@ internal class ThinkerRideBle(
         val gatt = link ?: return
         val characteristic = writeCharacteristic ?: return
         val packet = pending.removeFirst()
-        val mode = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        val mode = if (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         try {
             val accepted = if (Build.VERSION.SDK_INT >= 33) {
                 gatt.writeCharacteristic(characteristic, packet.bytes, mode) == BluetoothStatusCodes.SUCCESS

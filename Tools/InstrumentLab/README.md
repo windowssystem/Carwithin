@@ -87,3 +87,11 @@ xcrun devicectl device process launch --device "$DEVICE" --terminate-existing co
 `"$LAB" --host "$HOST" --device "$DEVICE" --all --seconds 27 --background 5 --walk 8:3 --motion --page-check --trace-source --stall-source`
 
 仅 Debug 诊断会话响应 `--stall-source`。手机收到首个关键帧后，在约第 8 秒停止交付本次接收会话的后续视频，并给地址监测逻辑提供约两秒的无地址样本。真实 Wi-Fi 不变，独立诊断通道继续工作。Mac 的 `--walk` 单独切断仪表协议。旧会话不会自行解冻，必须由正常恢复流程启动新会话。检查 sourceStall 和 sourceRestored 是否均在后台、恢复后 Mac 是否解出新的内容、约第 21 和 24 秒切页时源和仪表是否同步变化。切页前已恢复是判断跟随的前提。仅恢复解码可能仍在重复旧画面。没有断前首帧、没有冻结记录或缺少切页样本时需单独复测。这个实验验证停帧后的恢复路径，不能验证每款实车断线是否会引发停帧。
+
+### 通话恢复和菜单栏对照
+
+Debug 真机可用 `--presets 11 --seconds 55 --background 3 --audio-interruption --defunct-listener --motion --trace-source`。启动约 4 秒暂停后台播放器并模拟音频中断，运行满 8 秒且已有视频后触发一次监听失效，约 32 秒解除中断。对照 audioPause、listenerDefunct、audioReturn、sourceRestored 以及 Mac 解码画面变化。此项不拨电话，也不模拟系统调度或蓝牙切换。
+
+追加 `--fullscreen` 可仅在本轮启用自动全屏，检查 automaticFullscreen 事件是否只出现一次。
+
+保持同一预设，分别传入 `--width-mm 200`、`--width-mm 125`、`--width-mm 100`，可追加 `--right-drive` 对照右舵。用横屏 11 和竖屏 68 分组观察菜单栏、地图面积和图标。参数仅在模拟仪表下覆盖本次协商，不存入用户预设。最终位置以接收画面为准。

@@ -5,6 +5,15 @@
 CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手机预览、触控回传和 Wi-Fi Direct 仪表投屏。
 
 
+## 1.4.1 更新
+
+- 新增五羊本田 NWT150 Pro 2025 兼容档、春风 800NK 标准版 5 寸和升仕 175V 2026 款实验档。
+- 新增凯越 650 ITY H.264、450RR 曼岛Ⅱ Erya JPEG、800X 24 款旅行版实验档。
+- 升仕 703RR 新增主动心跳实验档。原档停在二维码页或出画后断开时，可切换对照并复制连接诊断。
+- 缺少兼容车联组件时会提示安装百度 CarLife+，可从应用内打开应用市场。
+- 改善部分手机息屏后仪表画面严重延迟的问题，荣耀和华为手机可在应用内查看后台设置说明。
+- 修复 Android 8–11 上部分短导航提示音不播放的问题。
+
 ## 1.4.0 更新
 
 - 「设置 → 诊断与实验 → 连接日志」可复制诊断摘要，查看仪表连接、握手、CarLife 首帧、仪表反馈和画面提交进度，以及媒体和导航最近的输出设备类型。画面已提交时仍需查看实车屏幕。修正部分车型报错时误报其他品牌的问题。
@@ -39,7 +48,9 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 ## 下载与安装
 
-当前公开版本为 **1.4.0（构建 15）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0)
+当前公开版本为 **1.4.1（构建 16）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.1)
+
+荣耀或华为手机退到后台或息屏后若画面停止刷新，可点首页的设置说明，在系统「应用启动管理」里为 CarWithin 和车联组件分别开启「允许后台活动」。
 
 已安装公开版的用户可从「设置 → 关于 → 检查更新」升级，也可以下载本页 APK 覆盖安装。应用支持检查独立 Android Release 和含 Android 清单的双端 Release。点「下载并安装」后，应用会校验安装包，再由 Android 确认安装。夸克入口会跳转到外部下载页面。
 
@@ -69,7 +80,7 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 | 春风 MotoPlay、贝纳利 552X 旧版、张雪 500RR | 优先用仪表热点。按仪表提示打开互联页面，结束原厂投屏，在系统加入对应热点，回到车机连接设置核对网关。支持读取配网码的车型会显示「仪表二维码」。 |
 | 赛科龙 RT250 / RC401 | RT250 可检查 P2P 和仪表热点。RC401 由仪表加入手机热点，再填写仪表的 IPv4 地址。 |
 | 凯越 450RR 曼岛一代和 450R 24 款的蓝牙配网档 | 关闭个人热点，打开蓝牙与 Wi-Fi，仪表停留在 WIFI 连接页，选择仪表蓝牙，等待手机建组。 |
-| 凯越 ThinkerRide 档 | 先选仪表蓝牙，再连仪表网络。投屏时按仪表提示确认配对和长按 UP 键。 |
+| 凯越通用 ThinkerRide 档 | 先选仪表蓝牙，再连仪表网络。投屏时按仪表提示确认配对和长按 UP 键。 |
 | 其他未确认固件 | 按当前车型的连接说明选用已有网络或手动连接。提供两种入口不代表仪表固件同时支持这两种方式。 |
 
 **原厂应用已经连上仪表时**，回到「输出设置」点「扫描 P2P 仪表」。已连接的设备排在最前面，点它可复用现有连接。未显示对应设备时，开启「显示全部 P2P 设备」。支持热点的档位也可以点「扫描 AP 仪表」，选择名称后到系统 Wi-Fi 页面连接，再回到本应用。手机已加入仪表热点时，核对热点名称和网关后再确认，避免选择办公或家庭网络。App 不会主动加入热点。自动复用热点需匹配本车型已确认的名称、BSSID 和网关。系统隐藏热点身份时，按提示检查精确位置权限和定位开关。
@@ -123,6 +134,12 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 请停车操作，先退出原厂投屏应用。以下实验档已用 Android 手机和模拟仪表验证协议流程，实车表现仍待确认。
 
+- **五羊本田 NWT150 Pro 2025 款** 先试原档。原档无法连接时，停止后手动选择兼容档，核对本车 `NWT150-xxxxxx` 或 `DIRECT-go-NWT150-xxxxxx`。兼容档使用 NWG150 握手和 1024×600 起始画布，单独保存本车连接。
+- **春风 800NK 标准版 5 寸** 适用于非触摸小屏。进入仪表「手机互联」，连接本车 CFMOTO 网络。以 800×480 开始协商，使用手机操作。Advanced 版请选原有独立档。
+- **升仕 175V 2026 款** 打开仪表互联，退出原厂投屏后连接本车热点。起始画布 800×368，底部默认留出 32 像素避开转速栏，可在「显示区域」调整。若中断，请记录出画到断开的时长和恢复情况。
+- **凯越 650 和 450RR 曼岛Ⅱ** 650 选择 ITY H.264。曼岛Ⅱ 按仪表固件选择 Erya JPEG 或原有 H.264 档。650 和 JPEG 档可分别设置视频、控制端口，默认使用 11111 和 11113。若提示编码不符，先核对档位。
+- **凯越 800X 24 款旅行版** 打开仪表互联页，按提示完成原厂激活。扫描并手动选择本车蓝牙，再连本车 Wi-Fi。该档单独保存蓝牙地址。600×1024 视频默认留出顶部 112、底部 128 像素，内容显示在中间的 600×784 区域。23 款旅行版、硬汉和通用 800X 继续使用各自档位。
+- **升仕 703RR** 如果原档停在二维码页或几秒后断开，先复制诊断摘要，停止后再试「703RR 主动心跳」。保持相同网络和画布设置，分别记录仪表是否出画、持续时间和诊断摘要。手机发出视频帧不代表仪表已解码。
 - **五羊本田 NWZ150 七寸** 使用 1024×600 起始画布。请核对热点或 Wi-Fi Direct 名称以 `NWZ150-` 或 `DIRECT-go-NWZ150-` 开头，另有独立的 NWG150 档。
 - **高金 STORR500 铁甲蛹** 加入仪表热点，在输出设置中填写该热点的网关 IPv4。480×638 面板按 480×624 竖屏协商。
 - **无极 DS625X 2026 款** 退出咕咕行投屏后加入仪表热点。请核对网关，默认值为 `192.168.13.1`。凯越 625X 请选凯越品牌下的独立档。
@@ -191,7 +208,7 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 ## 从源码构建
 
-复现公开 APK 时，从 `android-v1.4.0` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.4.0/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0-source.zip)
+复现公开 APK 时，从 `android-v1.4.1` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.4.1/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1-source.zip)
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
@@ -199,4 +216,4 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 Linux 或 macOS 使用 ./gradlew，参数相同。Debug APK 位于 app/build/outputs/apk/debug/。正式发行包使用发布者自己的发行签名；应用版本和构建号定义在 app/build.gradle.kts。
 
-代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.4.0/android/THIRD_PARTY_NOTICES.md)。
+代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.4.1/android/THIRD_PARTY_NOTICES.md)。

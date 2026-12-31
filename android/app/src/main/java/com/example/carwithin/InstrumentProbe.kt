@@ -11,7 +11,7 @@ internal val InstrumentModel.canProbe get() = supportsVehicleBle ||
     profile?.easyConn() == true && !usesEasyConnBle && supportsPeer ||
     profile?.isZeeho() == true || this == InstrumentModel.VOGE_250RR || this == InstrumentModel.TAILING
 
-internal fun verifyInstrument(model: InstrumentModel, route: P2pController.Route, app: String) =
+internal fun verifyInstrument(model: InstrumentModel, route: P2pController.Route, app: String, context: android.content.Context? = null) =
     runCatching {
         require(model.canProbe)
         if (model.supportsVehicleBle) {
@@ -31,18 +31,21 @@ internal fun verifyInstrument(model: InstrumentModel, route: P2pController.Route
             }
         } else {
             val profile = requireNotNull(model.profile)
-            val hello = JSONObject().put("phoneType",if (profile.zontes150D()) "iOS" else "Android")
-                .put("packageName",profile.pxcPackage(app))
-            Socket().use { socket ->
+            val service = if (profile.discoversEasyConn() && context != null) EasyConnDiscovery.find(context, route) else null
+            fun probe(port: Int, packageName: String) = Socket().use { socket ->
+                val hello = JSONObject().put("phoneType",if (profile.zontes150D()) "iOS" else "Android")
+                    .put("packageName",packageName)
                 route.network()?.bindSocket(socket)
                 socket.bind(InetSocketAddress(route.local(),0))
-                socket.connect(InetSocketAddress(route.remote(),10930),700)
+                socket.connect(InetSocketAddress(route.remote(),port),700)
                 socket.soTimeout = 700
                 socket.getOutputStream().write(TailingProtocol.message(0x70000010,hello.toString()))
                 val reply = TailingProtocol.read(socket.getInputStream(),true)
                 reply.command() == 0x70000011 && reply.payload().size <= 1024 &&
                     JSONObject(String(reply.payload(),Charsets.UTF_8)).opt("status") == true
             }
+            (service != null && runCatching { probe(service.port, service.packageName) }.getOrDefault(false)) ||
+                probe(10930, profile.pxcPackage(app))
         }
     }.getOrDefault(false)
 

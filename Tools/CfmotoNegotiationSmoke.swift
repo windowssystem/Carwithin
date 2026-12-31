@@ -86,6 +86,7 @@ func cfmotoNegotiationSmoke() throws {
     let alternate = try PxcConnection.captureConfiguration(
         body(1024, 600), variant: .ns150gx25, replySize: .init(width: 800, height: 352, fps: 30))
     precondition(alternate.replySize == nil && alternate.size.width == 1024 && alternate.size.height == 600)
+    precondition(alternate.replyPayload == Data([2, 0, 0, 0, 0, 4, 0x58, 2, 0]))
     let ns150gxDefault = try PxcConnection.captureConfiguration(ns150gxBody, variant: .ns150gx25)
     precondition(ns150gxDefault.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x5e, 1, 0]))
     precondition(PxcConnection.Variant.ns150gx25.skipsEasyConnDiscovery && PxcConnection.Variant.ns150gx25.usesWakeProbe && PxcConnection.Variant.ns150gx25.respondsToEveryPull)

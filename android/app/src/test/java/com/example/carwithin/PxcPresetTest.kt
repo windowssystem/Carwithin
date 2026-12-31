@@ -6,7 +6,7 @@ import org.junit.Test
 class PxcPresetTest {
     @Test fun keepaliveAndClockStayWithinTheirDialects() {
         val models = InstrumentModel.values().toList()
-        assertEquals(setOf(InstrumentModel.ZONTES_368G, InstrumentModel.CFMOTO_500SR),
+        assertEquals(setOf(InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR_HEARTBEAT, InstrumentModel.CFMOTO_500SR),
             models.filter { it.profile?.transport() == StreamProfile.Transport.PXC_HEARTBEAT_TCP }.toSet())
         assertEquals(setOf(InstrumentModel.QJ_SAI_600_RS, InstrumentModel.KOVE_800X_TRAVEL_2023,
             InstrumentModel.VOGE_DS625X_2026, InstrumentModel.QJ_XIAO_600_2024),

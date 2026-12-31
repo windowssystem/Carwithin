@@ -2,6 +2,25 @@ import XCTest
 @testable import TDSCarKitCore
 
 final class ProjectionHealthTests: XCTestCase {
+    func testFullscreenOnceAcrossReconnectAndForeground() {
+        var request = ProjectionFullscreenRequest()
+        func take() -> Bool { request.takeIfReady(foreground: true, unobstructed: true) }
+        request.start(enabled: false, reconnecting: false)
+        XCTAssertFalse(take())
+        request.start(enabled: true, reconnecting: false)
+        XCTAssertFalse(request.takeIfReady(foreground: false, unobstructed: true))
+        request.start(enabled: true, reconnecting: true)
+        XCTAssertTrue(take())
+        request.start(enabled: true, reconnecting: true)
+        XCTAssertFalse(take())
+        request.start(enabled: true, reconnecting: false)
+        request.cancel()
+        XCTAssertFalse(take())
+        request.start(enabled: true, reconnecting: false)
+        XCTAssertFalse(request.takeIfReady(foreground: true, unobstructed: false))
+        XCTAssertFalse(take())
+    }
+
     func testCallAndInterruptionMustBothEnd() {
         for endCallFirst in [false, true] {
             var gate = ProjectionAudioGate()
@@ -100,5 +119,66 @@ final class ProjectionHealthTests: XCTestCase {
         XCTAssertEqual(third.previous?.output, 38)
         third.clearPrevious()
         XCTAssertNil(ProjectionJournal(defaults: defaults).previous)
+    }
+
+    func testInstrumentPowerRequiresChargingAndUsesOriginalDisconnect() {
+        var power = InstrumentPowerPolicy()
+        XCTAssertNil(power.remaining(powered: false, delay: 5, now: 0))
+        XCTAssertNil(power.remaining(powered: true, delay: 5, now: 1))
+        XCTAssertEqual(power.remaining(powered: false, delay: 5, now: 2), 5)
+        XCTAssertEqual(power.remaining(powered: false, delay: 5, now: 6), 1)
+        XCTAssertEqual(power.remaining(powered: false, delay: 10, now: 6), 6)
+        XCTAssertNil(power.remaining(powered: true, delay: 10, now: 7))
+        XCTAssertEqual(power.remaining(powered: false, delay: 0, now: 20), 5)
+        XCTAssertEqual(power.remaining(powered: false, delay: 5, now: 26), 0)
+        XCTAssertNil(power.remaining(powered: nil, delay: 5, now: 27))
+        XCTAssertEqual(power.remaining(powered: false, delay: 60, now: 31), 60)
+    }
+
+    func testAutoLockRequiresOptInVideoAndBackgroundPlayback() {
+        for enabled in [true, false] {
+            for ready in [true, false] {
+                for first in [nil, 1.0, 2.0] as [Double?] {
+                    XCTAssertEqual(InstrumentPowerPolicy.permitsLock(enabled: enabled, backgroundReady: ready,
+                        firstVideo: first, now: 31), enabled && ready && first == 1)
+                }
+            }
+        }
+    }
+
+    func testProjectionReportCountsOverlappingAudioOnceAndSurvivesStop() throws {
+        let name = "ProjectionReport." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let journal = ProjectionJournal(defaults: defaults)
+        func report() -> String { ProjectionJournal.exportSummary(defaults: defaults) }
+        XCTAssertTrue(report().isEmpty)
+        journal.begin(output: 25, build: "32", system: "test", mode: "hybrid", video: "960×416")
+        var gate = ProjectionAudioGate()
+        func apply(_ event: ProjectionAudioGate.Event, _ time: Double) {
+            let prior = gate
+            _ = gate.accept(event)
+            journal.audioChanged(from: prior, to: gate, now: time)
+        }
+        apply(.interruption(true), 1)
+        apply(.interruption(true), 2)
+        apply(.call(true), 3)
+        apply(.interruption(false), 4)
+        apply(.call(false), 6)
+        journal.routeChanged()
+        journal.mark(.disconnected)
+        journal.mark(.sent)
+        XCTAssertTrue(report().contains("进行中"))
+        _ = journal.end()
+        for item in ["已结束", "hybrid", "960×416", "中断开始 1 次", "通话开始 1 次", "5000 ms",
+                     "输出类型变化 1 次", "最后阶段 sent", "最近异常 disconnected"] {
+            XCTAssertTrue(report().contains(item), item)
+        }
+        journal.begin(output: 1, build: "32", system: "test")
+        XCTAssertFalse(report().contains("hybrid"))
+        let recovered = ProjectionJournal(defaults: defaults)
+        XCTAssertTrue(report().contains("未记录正常结束"))
+        recovered.clearPrevious()
+        XCTAssertTrue(report().isEmpty)
     }
 }

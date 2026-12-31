@@ -12,6 +12,8 @@
 
 - 电岭只读协议移植自 CarWithin iOS 的 NinebotEnhance 适配，保留 [Apache-2.0 许可](app/src/main/assets/licenses/DL-BMS-LICENSE.txt)。Android 版椭圆曲线计算使用 [Bouncy Castle 许可](app/src/main/assets/licenses/BouncyCastle-LICENSE.txt)。
 
+- 凯越 800X 24 款旅行版的控制和蓝牙协议参考本仓库 [Kove24Protocol.swift](../App/Kove24Protocol.swift) 和 [MapaX/KoveMirror](https://github.com/MapaX/KoveMirror)，Copyright (c) 2026 MapaX，[MIT 许可](app/src/main/assets/licenses/KoveMirror-MIT.txt)。
+- 凯越 650 ITY 和 450RR 曼岛Ⅱ JPEG 采用本仓库 iOS 的 [EryaProtocol.swift](../App/EryaProtocol.swift) 和 [EryaConnection.swift](../App/EryaConnection.swift) 的协议格式。
 - 凯越 800X 硬汉 EY/H.264 适配参考 CarWithin iOS 1.0.9 的 [Kove800XEYOutput.swift](https://github.com/xmz28/CarWithin/blob/v1.0.9/App/Kove800XEYOutput.swift) 和其上游 [xxjtong/carwithin-kove](https://github.com/xxjtong/carwithin-kove/tree/e4c86510ca153a6c58661fb8ad434fca511242ac)，AGPL-3.0-only。
 - 首驱 5 寸 SQ 适配参考用户提供的《首驱投屏-源码与协议包-v9.2》协议字段与测试记录。Android 使用本项目的传输实现，原始抓包和参考程序保留在本地资料包内。
 - 春风、本田、赛科龙等 EasyConn/PXC 适配基于本仓库 iOS 1.0.9 的 [PxcConnection.swift](https://github.com/xmz28/CarWithin/blob/v1.0.9/App/PxcConnection.swift) 与 [MotorcycleProfile.swift](https://github.com/xmz28/CarWithin/blob/v1.0.9/App/MotorcycleProfile.swift)。核对了 [OpenCfMoto](https://github.com/zanderp/open-cfmoto) 与 [MOTO-HUB](https://github.com/vincenzobpt/MOTO-HUB/tree/16b14b80065ef0a5d58af5c77cd4aa4965267df6) 的 Android 车型和协议资料。资料中的实测结果不代表本实现已实测。

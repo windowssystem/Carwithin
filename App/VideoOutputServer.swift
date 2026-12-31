@@ -236,11 +236,7 @@ final class VideoOutputServer {
                 self.updatePrimaryDisplay(force: true)
             }
         }
-        // Small frame tails and control replies must not wait for Nagle.
-        let tcp = NWProtocolTCP.Options(); tcp.noDelay = true
-        let plain = NWParameters(tls: nil, tcp: tcp)
-        plain.allowLocalEndpointReuse = true
-        listener = makeListener(port: port, parameters: plain, secure: false, run: run)
+        listener = httpListener(port: port, run: run)
         guard let securePort else { return }
         do {
             let addresses = ReceiverConfiguration.localIPv4Addresses()
@@ -262,6 +258,14 @@ final class VideoOutputServer {
         } catch { report(CWL("低延迟 HTTPS 接收页未开启：{1}", [String(describing: error.localizedDescription)])) }
     }
 
+    private func httpListener(port: UInt16, run: UUID) -> NWListener? {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        let plain = NWParameters(tls: nil, tcp: tcp)
+        plain.allowLocalEndpointReuse = true
+        return makeListener(port: port, parameters: plain, secure: false, run: run)
+    }
+
     private func makeListener(port: UInt16, parameters: NWParameters, secure: Bool, run: UUID) -> NWListener? {
         let name = hls == nil ? (secure ? CWL("低延迟 HTTPS 接收页") : CWL("浏览器接收页")) : CWL("AirPlay 播放服务")
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else { report(CWL("{1}端口无效", [String(describing: name)])); return nil }
@@ -270,6 +274,15 @@ final class VideoOutputServer {
             candidate.stateUpdateHandler = { [weak self, weak candidate] state in
                 guard let self, let candidate, self.generation == run,
                       self.listener === candidate || self.secureListener === candidate else { return }
+                if case .failed(.posix(.EADDRINUSE)) = state,
+                   let alternate = BrowserHTTP.alternate(port: port, https: self.securePort,
+                                                         secure: secure, airPlay: self.hls != nil) {
+                    candidate.cancel()
+                    self.notifyHTTPPort(nil)
+                    self.report(CWL("HTTP 端口 80 已被占用，本次尝试端口 {1}。", [String(alternate)]))
+                    self.listener = self.httpListener(port: alternate, run: run)
+                    return
+                }
                 switch state {
                 case .ready:
                     if !secure, self.hls == nil { self.notifyHTTPPort(port) }

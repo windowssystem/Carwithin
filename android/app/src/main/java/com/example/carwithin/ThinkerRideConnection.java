@@ -71,7 +71,7 @@ final class ThinkerRideConnection implements Closeable {
                     checkHealth();
                     if (paired && negotiated && video != null) return;
                     long remaining = deadline - System.nanoTime();
-                    if (remaining <= 0) throw new SocketTimeoutException("等待仪表回连超时，请在仪表上长按向上键开启投屏");
+                    if (remaining <= 0) throw new SocketTimeoutException(profile.kove24() ? "等待凯越仪表回连超时，请核对仪表蓝牙和网络" : "等待仪表回连超时，请在仪表上长按向上键开启投屏");
                     TimeUnit.NANOSECONDS.timedWait(this, remaining);
                 }
             }
@@ -152,16 +152,26 @@ final class ThinkerRideConnection implements Closeable {
     }
 
     private void control(Socket socket, OutputStream output) throws IOException, InterruptedException {
+        boolean travel = profile.kove24();
         socket.setSoTimeout(15_000);
-        DataInputStream input = new DataInputStream(socket.getInputStream());
-        write(output, ThinkerRideProtocol.activationQuery());
+        DataInputStream input = new DataInputStream(new java.io.BufferedInputStream(socket.getInputStream()));
+        for (byte[] packet : ThinkerRideProtocol.initialControl(travel)) write(output, packet);
         while (true) {
-            if (ThinkerRideProtocol.readControl(input)) write(output, ThinkerRideProtocol.KEEPALIVE);
+            // The 2024 unit can leave control idle after the handshake. Keep a
+            // deadline for partial packets, even when the first byte can wait.
+            if (travel && negotiated) {
+                socket.setSoTimeout(0);
+                input.mark(1);
+                if (input.read() == -1) throw new java.io.EOFException("凯越控制通道已断开");
+                input.reset();
+                socket.setSoTimeout(15_000);
+            }
+            if (ThinkerRideProtocol.readControl(input, travel)) write(output, ThinkerRideProtocol.KEEPALIVE);
             synchronized (this) {
                 if (negotiated) continue;
             }
             Thread.sleep(100);
-            write(output, ThinkerRideProtocol.handshake());
+            write(output, ThinkerRideProtocol.handshake(travel));
             write(output, ThinkerRideProtocol.navigationQuery(2));
             write(output, ThinkerRideProtocol.navigationQuery(1));
             synchronized (this) {

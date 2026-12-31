@@ -34,6 +34,9 @@ internal data class OutputDisplayArea(val left: Int = 0, val right: Int = 0, val
 
 internal fun defaultOutputDisplayArea(model: InstrumentModel): OutputDisplayArea = when (model) {
     InstrumentModel.ZEEHO_AE5I -> OutputDisplayArea(top = 58, bottom = 58)
+    InstrumentModel.ZONTES_175V_2026 -> OutputDisplayArea(bottom = 32)
+    // The 600×800 TFT window starts 112 px down. Leave 16 px above its lower edge.
+    InstrumentModel.KOVE_800X_TRAVEL_2024 -> OutputDisplayArea(top = 112, bottom = 128)
     InstrumentModel.KOVE_800X_HARD -> OutputDisplayArea(bottom = 30)
     else -> OutputDisplayArea()
 }

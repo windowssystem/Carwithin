@@ -134,7 +134,7 @@ class Lab:
                 self.check = (clock()+1.7, self.source.reference, self.monitor.reference)
             self.last_report, self.state = clock(), d
             self.log("phone", report=d)
-            if d['event'] in ('sourceStall', 'sourceRestored', 'listenerDefunct', 'audioPause', 'audioReturn'):
+            if d['event'] in ('sourceStall', 'sourceRestored', 'listenerDefunct', 'audioPause', 'audioReturn', 'automaticFullscreen'):
                 self.log(d['event'], phase=d['phase'], source=d['source'], frames=self.monitor.frames, changes=self.monitor.changes)
             if d['event'] in ('end', 'noIdentity'):
                 self.done.set()
@@ -354,6 +354,9 @@ async def trial(lab, args):
         *(['--lab-' + args.dashboard] if args.dashboard else []),
         *(['--lab-map'] if args.map else []),
         *(['--lab-ratio3'] if args.ratio3 else []),
+        *(['--lab-width-mm=' + str(args.width_mm)] if args.width_mm else []),
+        *(['--lab-fullscreen'] if args.fullscreen else []),
+        *(['--lab-right-drive'] if args.right_drive else []),
         *(['--lab-audio-interruption'] if args.audio_interruption else []),
         *(['--lab-defunct-listener'] if args.defunct_listener else []),
         *(['--lab-stall-only'] if args.stall_only else ['--lab-stall-source'] if args.stall_source else []),
@@ -454,7 +457,10 @@ if __name__ == '__main__':
     p.add_argument('--background', type=int, help='open Settings after N seconds to background CarWithin')
     p.add_argument('--issue-sizes', action='store_true', help='use dimensions reported in issues')
     p.add_argument('--page-check', action='store_true', help='CarPlay home at t=10 and 14 every 30 seconds to check layout changes')
-    p.add_argument('--audio-interruption', action='store_true', help='Debug: simulate silent player pause at 8s and release at 15s')
+    p.add_argument('--width-mm', type=int, choices=[100, 125, 200, 250, 300])
+    p.add_argument('--fullscreen', action='store_true', help='enable first-frame fullscreen for this Debug session')
+    p.add_argument('--right-drive', action='store_true')
+    p.add_argument('--audio-interruption', action='store_true', help='Debug: pause/resume at 8/15s, or 4/32s with --defunct-listener')
     p.add_argument('--defunct-listener', action='store_true', help='Debug: inject one DNS listener failure (-65569)')
     p.add_argument('--stall-only', action='store_true', help='Debug: freeze only video with Wi-Fi and sockets intact')
     p.add_argument('--stall-source', action='store_true', help='Debug: freeze one source session and mask Wi-Fi for the receiver monitor only')
@@ -466,10 +472,10 @@ if __name__ == '__main__':
     p.add_argument('--motion', action='store_true', help='alternate CarPlay knob focus every two seconds')
     p.add_argument('--new-kcp', action='store_true')
     args = p.parse_args()
-    if args.audio_interruption and (args.defunct_listener or args.stall_only or args.stall_source or args.walk or args.cut is not None or args.seconds < 20):
-        p.error('--audio-interruption 需要独立运行至少 20 秒')
+    if args.audio_interruption and (args.stall_only or args.stall_source or args.walk or args.cut is not None or args.seconds < (50 if args.defunct_listener else 20)):
+        p.error('--audio-interruption 需要至少 20 秒，与 --defunct-listener 联用时至少 50 秒，不能叠加其他故障')
     if args.defunct_listener and (args.stall_only or args.stall_source or args.walk or args.cut is not None or args.seconds < 20):
-        p.error('--defunct-listener 需要独立运行至少 20 秒')
+        p.error('--defunct-listener 需要至少 20 秒，不能叠加断网或冻结')
     if args.stall_only and (args.stall_source or args.walk or args.cut is not None or args.seconds < 35):
         p.error('--stall-only 需要独立运行至少 35 秒，不能同时注入断线')
     if not any(ipaddress.IPv4Address(args.host) in ipaddress.ip_network(net)

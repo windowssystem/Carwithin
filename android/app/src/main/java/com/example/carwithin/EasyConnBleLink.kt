@@ -50,6 +50,7 @@ internal class EasyConnBleLink(
     private val context: Context,
     private val device: Device,
     private val phoneId: String,
+    private val model: InstrumentModel,
     private val onStatus: (String, Boolean) -> Unit,
     private val onLog: (String) -> Unit,
     private val onRoute: (P2pController.Route) -> Unit,
@@ -152,6 +153,7 @@ internal class EasyConnBleLink(
     private var apInfoSent = false
     private val groupLease = GroupLease()
     private var busyRetries = 0
+    private var handshakeAccepted = false
     private var p2pManager: WifiP2pManager? = null
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var receiverRegistered = false
@@ -316,8 +318,10 @@ internal class EasyConnBleLink(
     private fun handleIncoming(chunk: ByteArray) {
         for (frame in assembler.append(chunk)) {
             when (frame.cmd) {
-                EasyConnBleProtocol.CMD_HANDSHAKE_RESP -> {
-                    onLog("亿连 BLE：收到握手响应 (0x59, ${frame.payload.size} 字节)，请求建网 (0x50)")
+                EasyConnBleProtocol.CMD_HANDSHAKE_RESP, EasyConnBleProtocol.CMD_HANDSHAKE_REQ -> {
+                    if (handshakeAccepted || p2pStarted || !model.acceptsBleHandshake(frame.cmd)) continue
+                    handshakeAccepted = true
+                    onLog("亿连 BLE：收到握手响应 (0x${frame.cmd.toString(16)}, ${frame.payload.size} 字节)，请求建网 (0x50)")
                     onStatus("蓝牙握手成功，正在请求建网…", true)
                     main.removeCallbacks(buildNetRetry)
                     buildNetRetryPending = false
@@ -394,8 +398,22 @@ internal class EasyConnBleLink(
         val channel = p2pChannel ?: return
         manager.requestGroupInfo(channel) { existing ->
             if (closed) return@requestGroupInfo
-            if (existing != null) fail("已有其他 Wi-Fi Direct 连接，请先断开后重试")
-            else createGroupInternal()
+            if (existing == null) {
+                createGroupInternal()
+                return@requestGroupInfo
+            }
+            val ssid = existing.networkName.orEmpty()
+            val pwd = existing.passphrase.orEmpty()
+            val iface = existing.`interface`.orEmpty()
+            if (model != InstrumentModel.RONG250 || !existing.isGroupOwner ||
+                !existing.clientList.isNullOrEmpty() || iface.isBlank() || findLocalIpv4(iface) == null ||
+                !failedCleanup.claim(device.address, ssid, pwd, iface)) {
+                fail("已有其他 Wi-Fi Direct 连接，请先断开后重试")
+                return@requestGroupInfo
+            }
+            onLog("亿连 P2P：核对上次未释放的本车组，继续配网")
+            groupLease.created(ssid, pwd)
+            onGroupUpdated(existing)
         }
     }
 
@@ -651,7 +669,13 @@ internal class EasyConnBleLink(
                     runCatching {
                         manager.removeGroup(channel, object : WifiP2pManager.ActionListener {
                             override fun onSuccess() = finish()
-                            override fun onFailure(reason: Int) = finish()
+                            override fun onFailure(reason: Int) {
+                                if (!finished && model == InstrumentModel.RONG250) {
+                                    failedCleanup.remember(device.address, groupLease)
+                                    main.postDelayed({ failedCleanup.clear(groupLease) }, 60_000)
+                                }
+                                finish()
+                            }
                         })
                     }.onFailure { finish() }
                 }
@@ -660,6 +684,7 @@ internal class EasyConnBleLink(
     }
 
     companion object {
+        private val failedCleanup = FailedGroupCleanup()
         private val random = SecureRandom()
 
         fun permissions(scan: Boolean): Array<String> = when {

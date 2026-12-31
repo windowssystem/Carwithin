@@ -125,3 +125,16 @@ final class WiFiStartupTests: XCTestCase {
         XCTAssertFalse(stop.consume(on: 1, hasEndpoint: true))
     }
 }
+
+final class BrowserHTTPTests: XCTestCase {
+    func testOnlyDefaultBrowserHTTPFallsBackOnce() {
+        XCTAssertEqual(BrowserHTTP.alternate(port: 80, https: 9889, secure: false, airPlay: false), 9888)
+        XCTAssertEqual(BrowserHTTP.alternate(port: 80, https: 9888, secure: false, airPlay: false), 9887)
+        XCTAssertNil(BrowserHTTP.alternate(port: 9888, https: nil, secure: false, airPlay: false))
+        XCTAssertNil(BrowserHTTP.alternate(port: 8080, https: nil, secure: false, airPlay: false))
+        XCTAssertNil(BrowserHTTP.alternate(port: 80, https: nil, secure: false, airPlay: true))
+        XCTAssertNil(BrowserHTTP.alternate(port: 80, https: nil, secure: true, airPlay: false))
+        XCTAssertEqual(BrowserHTTP.address(host: "c.local", port: 80), "http://c.local/")
+        XCTAssertEqual(BrowserHTTP.address(host: "127.0.0.1", port: 9888), "http://127.0.0.1:9888/")
+    }
+}

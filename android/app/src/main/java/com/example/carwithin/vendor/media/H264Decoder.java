@@ -213,6 +213,13 @@ public final class H264Decoder {
         return true;
     }
 
+    // Bitmap conversion runs on the CarLife video reader. If one conversion already
+    // consumed a frame interval, let the reader drain queued frames before converting
+    // another bitmap. Continue decoding every input to preserve H.264 references.
+    static long renderAnchorNs(long startNs, long endNs, long intervalNs) {
+        return intervalNs > 0 && endNs - startNs >= intervalNs ? endNs : startNs;
+    }
+
     private void drain() {
         int latestOut = -1;
         while (true) {
@@ -246,7 +253,7 @@ public final class H264Decoder {
                 long nowNs = System.nanoTime();
                 if (minRenderIntervalNs <= 0 || lastRenderNs == 0 || (nowNs - lastRenderNs) >= minRenderIntervalNs) {
                     if (!render(latestOut)) return;
-                    lastRenderNs = nowNs;
+                    lastRenderNs = renderAnchorNs(nowNs, System.nanoTime(), minRenderIntervalNs);
                     frameIndex++;
                     listener.onFrameRendered(frameIndex, lastLuma);
                 }

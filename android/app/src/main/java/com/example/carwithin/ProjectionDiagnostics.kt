@@ -12,11 +12,12 @@ internal data class ProjectionDiagnostics(
     val submitted: Boolean = false,
     val replied: Boolean = false,
     val failure: String? = null,
+    val pxcSummary: String? = null,
     val media: String = "未收到数据",
     val navigation: String = "未收到数据",
 ) {
     fun begin(route: String, pattern: Boolean) = copy(
-        path = route, test = pattern, negotiated = false, submitted = false, replied = false, failure = null
+        path = route, test = pattern, negotiated = false, submitted = false, replied = false, failure = null, pxcSummary = null
     )
 
     fun stage(state: ProjectionState): String = when {
@@ -44,6 +45,7 @@ internal data class ProjectionDiagnostics(
             appendLine(status + " · " + stage(state))
             appendLine("仪表握手 · " + (if (negotiated) "已完成" else "未记录") +
                 "　仪表反馈 · " + (if (replied) "已收到" else "未记录"))
+            if (state.model.is703rr && pxcSummary != null) appendLine(pxcSummary)
         }
         appendLine(if (test) "来源 · 动态测试图" else "CarLife 首帧 · " + (sourceSize ?: "未收到"))
         if (!test) {

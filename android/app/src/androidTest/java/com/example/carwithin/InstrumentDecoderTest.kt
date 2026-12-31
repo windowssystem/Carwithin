@@ -12,6 +12,7 @@ import org.junit.Test
 
 /** Exercise the actual Android codec, its crop/stride layout and the dashboard bitmap path. */
 class InstrumentDecoderTest {
+    @Test fun nwtNativeCanvas() = roundTrip(1024, 600, 1024, 600)
     @Test fun landscapeHd() = roundTrip(1920, 1080, 848, 480)
     @Test fun portraitMtx() = roundTrip(672, 1104, 448, 736)
 

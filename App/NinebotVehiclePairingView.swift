@@ -513,7 +513,7 @@ struct NinebotVehicleDiagnosticsLogView: View {
             if !connection.debugLogs.isEmpty {
                 Section {
                     Button {
-                        UIPasteboard.general.string = LocalDiagnosticLog.header + connection.debugLogs.map(DiagnosticLogStore.redactCredentials).joined(separator: "\n")
+                        UIPasteboard.general.string = LocalDiagnosticLog.environmentHeader + connection.debugLogs.map(DiagnosticLogStore.redactCredentials).joined(separator: "\n")
                         copiedLogs = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedLogs = false }
                     } label: {

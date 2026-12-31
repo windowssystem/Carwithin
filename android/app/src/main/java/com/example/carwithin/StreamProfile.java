@@ -8,7 +8,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public enum Scale { FIT, CROP, STRETCH }
     /** DIRECT sends the private RTP straight to UDP 5012 (five-inch / 4.3-inch). KCP wraps it in
      *  the ikcp conv=3 reliable layer the seven-inch meter requires on the same port. */
-    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP, NWT150_PRO_2025_TCP, ZXMOTO_820R_TCP, UFR150VVL_TCP, QJ600RS_TCP, KOVE800X_TRAVEL23_TCP, RC401_TCP, VOGE_SR250GT_TCP, ZXMOTO_500RR_TCP, PXC_HEARTBEAT_TCP, STORR500_TCP, PXC_LEGACY, PXC_NK_ADVANCED, PXC_552X_25, VOGE_PXC, TAILING_SEVEN, LIKEMOTO_TCP, NIU_NX_TCP, ERYA_H264_TCP, YADEA_JPEG_UDP }
+    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP, NWT150_PRO_2025_TCP, ZXMOTO_820R_TCP, UFR150VVL_TCP, QJ600RS_TCP, KOVE800X_TRAVEL23_TCP, RC401_TCP, VOGE_SR250GT_TCP, ZXMOTO_500RR_TCP, PXC_HEARTBEAT_TCP, STORR500_TCP, PXC_LEGACY, PXC_NK_ADVANCED, PXC_552X_25, VOGE_PXC, TAILING_SEVEN, LIKEMOTO_TCP, NIU_NX_TCP, CFMOTO_800NK_TCP, ZONTES_175V_TCP, ERYA_H264_TCP, ERYA_JPEG_TCP, KOVE24_TCP, YADEA_JPEG_UDP }
     public StreamProfile(int width,int height,int fps,int bitrate,int rotation,Scale scale) {
         this(width,height,fps,bitrate,rotation,scale,Codec.H264,80,Transport.DIRECT,false);
     }
@@ -67,7 +67,14 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     boolean likemoto(){return transport==Transport.LIKEMOTO_TCP;}
     boolean nwt150Pro2025(){return transport==Transport.NWT150_PRO_2025_TCP;}
     boolean vogeSr250Gt(){return transport==Transport.VOGE_SR250GT_TCP;}
-    boolean usesMtxHandshake(){return cfmoto800Mtx() || vogeSr250Gt();}
+    boolean cfmoto800Nk(){return transport==Transport.CFMOTO_800NK_TCP;}
+    boolean usesMtxHandshake(){return cfmoto800Mtx() || cfmoto800Nk() || vogeSr250Gt();}
+    boolean zontes175V(){return transport==Transport.ZONTES_175V_TCP;}
+    boolean discoversEasyConn(){return cfmoto800Nk() || zontes175V();}
+    boolean retriesPxc(){return cfmoto800Nk() || vogeSr250Gt() || zontes175V();}
+    boolean erya(){return transport==Transport.ERYA_H264_TCP || transport==Transport.ERYA_JPEG_TCP;}
+    boolean kove24(){return transport==Transport.KOVE24_TCP;}
+    boolean thinkerRide(){return transport==Transport.THINKERRIDE_TCP || kove24();}
     boolean cfmoto800Mtx(){return transport==Transport.CFMOTO_800MTX_TCP;}
     boolean easyConnBle(){return transport==Transport.EASYCONN_BLE_TCP;}
     boolean zontes150D(){return transport==Transport.ZONTES_150D_TCP;}
@@ -76,9 +83,9 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     boolean travel23(){return transport==Transport.KOVE800X_TRAVEL23_TCP;}
     boolean storr500(){return transport==Transport.STORR500_TCP;}
     boolean legacyPxc(){return transport==Transport.PXC_LEGACY || transport==Transport.PXC_NK_ADVANCED || transport==Transport.PXC_552X_25;}
-    boolean controlHeartbeat(){return legacyPxc() || usesMtxHandshake() || qj600Rs() || transport==Transport.PXC_HEARTBEAT_TCP;}
+    boolean controlHeartbeat(){return legacyPxc() || zontes175V() || usesMtxHandshake() || qj600Rs() || transport==Transport.PXC_HEARTBEAT_TCP;}
     boolean binaryClock(){return qj600Rs() || travel23();}
-    boolean easyConn(){return legacyPxc() || transport==Transport.EASYCONN_TCP || transport==Transport.PXC_HEARTBEAT_TCP || storr500() || hondaWake() || hondaTft() || easyConnBle() || usesMtxHandshake() || zontes150D() || nwt150Pro2025()
+    boolean easyConn(){return legacyPxc() || zontes175V() || transport==Transport.EASYCONN_TCP || transport==Transport.PXC_HEARTBEAT_TCP || storr500() || hondaWake() || hondaTft() || easyConnBle() || usesMtxHandshake() || zontes150D() || nwt150Pro2025()
         || ufr150Vvl() || qj600Rs() || travel23() || rc401();}
     String pxcPackage(String fallback) {
         if (legacyPxc()) return "com.cfmoto.cfmotointernational";
@@ -87,6 +94,15 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         if (likemoto()) return "net.easyconn.carman.motofun";
         return (transport==Transport.RT150E_TCP || easyConnBle() || zontes150D()) ? "net.easyconn.carman.easyride" :
             hondaWake() || hondaTft() ? "com.sundirohonda.app" : fallback;
+    }
+    public static StreamProfile kove650(){
+        return new StreamProfile(1280,640,25,2457600,0,Scale.FIT,Codec.H264,80,Transport.ERYA_H264_TCP);
+    }
+    public static StreamProfile kove450Erya(){
+        return new StreamProfile(640,352,10,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.ERYA_JPEG_TCP);
+    }
+    public static StreamProfile kove24Travel(){
+        return new StreamProfile(600,1024,30,1843200,0,Scale.FIT,Codec.H264,80,Transport.KOVE24_TCP);
     }
     public static StreamProfile kove625x(){return new StreamProfile(640,480,20,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);}
     public static StreamProfile shouqu43(){
@@ -121,7 +137,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public static StreamProfile eryaH264Profile() {
         return new StreamProfile(480,800,30,2000000,0,Scale.FIT,Codec.H264,80,Transport.ERYA_H264_TCP);
     }
-    boolean eryaH264(){return transport==Transport.ERYA_H264_TCP;}
+    boolean eryaH264(){return transport==Transport.ERYA_H264_TCP && width==480 && height==800;}
     /** 雅迪 S600（5 寸仪表）：TCP 8888 握手/心跳 + UDP 8889 分片 JPEG，默认按协商尺寸（回退 800×480@10）。 */
     public static StreamProfile yadeaProfile() {
         return new StreamProfile(800, 480, 10, 1500000, 0, Scale.FIT, Codec.JPEG, 80, Transport.YADEA_JPEG_UDP);
@@ -161,7 +177,12 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         if(usesNewZeehoMedia()) return reportedWidth==width && reportedHeight==height;
         return reportedWidth==1024 && (reportedHeight==480 || reportedHeight==484 || reportedHeight==488);
     }
-    public String label(){return transport==Transport.NIU_NX_TCP?"小牛 NX H.264 / TCP":transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.YADEA_JPEG_UDP?"雅迪 S600 JPEG / UDP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":transport==Transport.YUNMO_TCP?"Yunmo JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
+    public String label(){
+        if (eryaH264()) return "天鹰 TA150 H.264 / TCP";
+        if (erya()) return "Erya " + (codec==Codec.JPEG ? "JPEG" : "H.264") + " / TCP";
+        if (kove24()) return "Kove24 H.264 / TCP";
+        if (zontes175V()) return "EasyConn H.264 / TCP";
+        return transport==Transport.NIU_NX_TCP?"小牛 NX H.264 / TCP":transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.YADEA_JPEG_UDP?"雅迪 S600 JPEG / UDP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":transport==Transport.YUNMO_TCP?"Yunmo JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
     public String encode(){return width+","+height+","+fps+","+bitrate+","+rotation+","+scale.ordinal()+","+codec.ordinal()+","+jpegQuality+","+transport.ordinal()+(qj550Es?",1":"");}
     public static StreamProfile decode(String text) {
         String[] v=text.split(",");
@@ -184,6 +205,9 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public StreamProfile {
         if(qj550Es && transport!=Transport.ZEEHO_SE_PLUS_TCP)
             throw new IllegalArgumentException("赛 550ES 档需要 SE+ 传输");
+        if ((transport == Transport.ERYA_H264_TCP || transport == Transport.KOVE24_TCP || transport == Transport.ZONTES_175V_TCP) && codec != Codec.H264 ||
+                transport == Transport.ERYA_JPEG_TCP && codec != Codec.JPEG)
+            throw new IllegalArgumentException("视频编码与仪表协议不符");
         if (transport == Transport.THINKERRIDE_TCP && codec != Codec.H264)
             throw new IllegalArgumentException("ThinkerRide TCP 模式需要 H.264");
         if((transport==Transport.ZEEHO_SE_PLUS_TCP || transport==Transport.ZEEHO_AE2_TCP) && codec!=Codec.H264)

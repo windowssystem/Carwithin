@@ -66,6 +66,9 @@ internal val appContributors = listOf(
     SupportContributor("大肥鱼", "赛科龙 RC401 双控制通道与保活适配参考", "148569suanni"),
     SupportContributor("Tudou-Burger", "Android 无极 SR250GT 二代 Pro 实车验证、协议与断线恢复参考", "Tudou-Burger"),
     SupportContributor("majinyi913-hub", "Android 张雪 500RR 双年款适配参考与 26 款实车反馈", "majinyi913-hub"),
+    SupportContributor("mx3353672833-debug", "春风 800NK 标准版 5 寸适配与实车验证参考", "mx3353672833-debug"),
+    SupportContributor("zzk597", "升仕 175V 2026 款仪表协议与实验档参考", "zzk597"),
+    SupportContributor("MapaX", "凯越 800X 24 款旅行版控制与蓝牙协议参考", "MapaX"),
     SupportContributor("rou1-rou", "Android 钱江赛 550ES 实验档适配与实车测试", "rou1-rou"),
 )
 

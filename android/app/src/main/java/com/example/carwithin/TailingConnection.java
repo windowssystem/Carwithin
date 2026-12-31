@@ -19,6 +19,7 @@ final class TailingConnection implements AutoCloseable {
     private final MirrorSession.Listener listener;
     private final StreamProfile profile;
     private final LegacyPulls legacy;
+    private final PxcTrace trace;
     private final List<Closeable> resources=new CopyOnWriteArrayList<>();
     private final ExecutorService threads=Executors.newCachedThreadPool();
     private final CountDownLatch identified=new CountDownLatch(1),videoArrived=new CountDownLatch(1),mediaStarted=new CountDownLatch(1);
@@ -57,7 +58,7 @@ final class TailingConnection implements AutoCloseable {
     }
 
     boolean shouldReopen(Exception error) {
-        if (!profile.vogeSr250Gt() || easyConnFramesSent == 0) return false;
+        if (!profile.retriesPxc() || easyConnFramesSent == 0) return false;
         // A worker closing the video socket can mask the original control/media error.
         Exception cause = failure != null ? failure : error;
         return cause instanceof EOFException || cause instanceof SocketTimeoutException || cause instanceof SocketException;
@@ -86,6 +87,7 @@ final class TailingConnection implements AutoCloseable {
     private volatile String instrumentIdentity;
     private volatile byte[] signedIdentity;
     TailingConnection(android.content.Context context,P2pController.Route route,StreamProfile profile,MirrorSession.Listener listener){this.context=context;this.route=route;this.profile=profile;this.listener=listener;
+        trace = listener.pxcTrace();
         legacy = profile.legacyPxc() ? new LegacyPulls() : null;}
     private <T extends Closeable> T track(T c)throws IOException {
         resources.add(c);if(closed){c.close();throw new IOException(brand()+"会话已停止");}return c;
@@ -100,21 +102,29 @@ final class TailingConnection implements AutoCloseable {
             threads.execute(()->accept(server,port));
         }
         listener.stats(brand()+" Wi-Fi 已连接 · 正在协商投屏会话");
+        EasyConnDiscovery.Endpoint advertised = null;
+        if (profile.discoversEasyConn()) {
+            advertised = EasyConnDiscovery.find(context, route);
+            String model = profile.zontes175V() ? "175V" : "800NK";
+            listener.log(model + (advertised == null ? " 未发现匹配服务，使用默认端口" : " 已发现当前仪表的 EasyConn 服务"));
+        }
         boolean allowReverse = profile.hondaWake() || profile.nwt150Pro2025();
         for (int attempt=1; ; attempt++) {
             check();
             if (allowReverse && identified.getCount()==0) break;
-            try (Socket s=outbound(10930)) {
-                String packageName=profile.pxcPackage(context.getPackageName());
+            boolean useService = advertised != null && attempt <= 2;
+            int port = useService ? advertised.getPort() : 10930;
+            try (Socket s=outbound(port)) {
+                String packageName=useService ? advertised.getPackageName() : profile.pxcPackage(context.getPackageName());
                 s.getOutputStream().write(TailingProtocol.message(0x70000010,new JSONObject()
                     .put("phoneType",profile.zontes150D()?"iOS":"Android").put("packageName",packageName).toString()));
                 TailingProtocol.Message reply=TailingProtocol.read(s.getInputStream(),zeeho() || profile.easyConn());
                 if(reply.command()!=0x70000011||!json(reply).optBoolean("status"))
                     throw new IOException("仪表未接受投屏连接请求");
-                listener.log(brand()+" 10930 唤醒成功");
+                listener.log(brand()+" "+port+" 唤醒成功");
                 break;
             } catch (IOException error) {
-                listener.log(brand()+" 10930 第 "+attempt+" 次连接失败："+error.getMessage());
+                listener.log(brand()+" "+port+" 第 "+attempt+" 次连接失败："+error.getMessage());
                 if (!profile.easyConn() || closed) throw error;
                 // A valid reverse identity exchange can finish while the wake probe is timing out.
                 if (allowReverse) {
@@ -178,7 +188,7 @@ final class TailingConnection implements AutoCloseable {
             if (!closed && profile.easyConn()) {
                 listener.log("EasyConn " + port + " 通道异常：" + e.getClass().getSimpleName() + " / " + e.getMessage());
             }
-            fail(e);
+            fail(e, port);
         }
     }
     private void handle(Socket s,int port) {
@@ -283,7 +293,7 @@ final class TailingConnection implements AutoCloseable {
             if (!closed && profile.easyConn()) {
                 listener.log("EasyConn " + port + " 通道异常：" + e.getClass().getSimpleName() + " / " + e.getMessage());
             }
-            fail(e);
+            fail(e, port);
         }
     }
     private void zeehoKeepalive(Socket s) {
@@ -302,12 +312,15 @@ final class TailingConnection implements AutoCloseable {
             int id = 1;
             while (!closed && !socket.isClosed()) {
                 Thread.sleep(2000);
-                if (!closed && !socket.isClosed()) sendControl(socket,0x70000000,profile.usesMtxHandshake() || profile.travel23() ? id++ : 0,null);
+                if (!closed && !socket.isClosed()) {
+                    sendControl(socket,0x70000000,profile.usesMtxHandshake() || profile.travel23() ? id++ : 0,null);
+                    if (trace != null) trace.sentHeartbeat();
+                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException e) {
-            if (!closed && !socket.isClosed()) fail(e);
+            if (!closed && !socket.isClosed()) fail(e, 10922);
         }
     }
 
@@ -428,6 +441,7 @@ final class TailingConnection implements AutoCloseable {
             check();
             int command=request.command();
             remember(controlCodes, command);
+            if (trace != null && (command == 0x70000000 || command == 0x70000001)) trace.received(command);
             int replyId = legacy == null ? request.id() : 0;
             // Each control socket owns one heartbeat, even if its role is announced twice.
             boolean clockRequest = profile.binaryClock() && (command==0x10430 || command==0x10450);
@@ -521,7 +535,7 @@ final class TailingConnection implements AutoCloseable {
                     }
                 }
                 case 0x10600 -> {
-                    if (!profile.cfmoto800Mtx()) continue;
+                    if (!profile.cfmoto800Mtx() && !profile.cfmoto800Nk()) continue;
                     sendControlBytes(socket,command+1,replyId,easyConnTimeSyncReply(request.payload()));
                     continue;
                 }
@@ -692,11 +706,13 @@ final class TailingConnection implements AutoCloseable {
                         mediaWidth=width;
                         mediaHeight=height;
                     }
+                    if (trace != null) trace.negotiated(width, height, replyEncoder);
                     listener.log("EasyConn 媒体协商："+width+"×"+height+" encoder="+replyEncoder+" (resp="+response.length+"B)");
                 }
                 case 48 -> response=new byte[]{3,0,0,0,1,0,0,0};
                 case 64 -> {
                     response=new byte[0];
+                    if (trace != null) trace.received(0x40);
                     if (!loggedMediaHeartbeat) {
                         loggedMediaHeartbeat = true;
                         listener.log("EasyConn 10921 收到首条媒体心跳 0x40");
@@ -839,7 +855,8 @@ final class TailingConnection implements AutoCloseable {
             out.write(annexB);
             out.flush();
             easyConnFramesSent++;
-            if (profile.vogeSr250Gt() && easyConnFramesSent % 30 == 1)
+            if (trace != null) trace.frame(easyConnFramesSent, annexB);
+            if (profile.retriesPxc() && easyConnFramesSent % 30 == 1)
                 listener.acknowledged(android.os.SystemClock.elapsedRealtime());
             if (easyConnFramesSent == 1) {
                 StringBuilder head = new StringBuilder();
@@ -884,9 +901,11 @@ final class TailingConnection implements AutoCloseable {
         catch(IOException ignored){}
     }
     private void check()throws IOException {if(failure!=null)throw failure;if(closed)throw new IOException(brand()+"会话已停止");}
-    private void fail(Exception e) {
+    private void fail(Exception e) { fail(e, 0); }
+    private void fail(Exception e, int port) {
         synchronized (this) {
             if (closed || failure != null) return;
+            if (trace != null) trace.failed(port, e);
             failure = e instanceof IOException ? (IOException)e : new IOException(e);
         }
         close();

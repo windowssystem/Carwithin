@@ -105,3 +105,15 @@ struct WiFiStartupStability {
         return address
     }
 }
+
+/// Keep the configured port for the next launch. Never change TLS or AirPlay.
+enum BrowserHTTP {
+    static func alternate(port: UInt16, https: UInt16?, secure: Bool, airPlay: Bool) -> UInt16? {
+        guard port == 80, !secure, !airPlay else { return nil }
+        return https == 9888 ? 9887 : 9888
+    }
+
+    static func address(host: String, port: UInt16) -> String {
+        port == 80 ? "http://\(host)/" : "http://\(host):\(port)/"
+    }
+}

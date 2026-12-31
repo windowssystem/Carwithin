@@ -187,7 +187,7 @@ final class DebugLogViewerController: UIViewController {
     }
 
     @objc private func copyTapped() {
-        UIPasteboard.general.string = LocalDiagnosticLog.header + DiagnosticLogStore.redactCredentials(in: textView.text ?? "")
+        UIPasteboard.general.string = LocalDiagnosticLog.environmentHeader + DiagnosticLogStore.redactCredentials(in: textView.text ?? "")
         let alert = UIAlertController(title: CWL("已复制"), message: CWL("日志已复制到剪贴板。"), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: CWL("好"), style: .default))
         present(alert, animated: true)

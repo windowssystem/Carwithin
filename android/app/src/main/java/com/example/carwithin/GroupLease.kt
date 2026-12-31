@@ -23,6 +23,27 @@ internal class GroupLease {
         return true
     }
 
+    fun confirmed(ssid: String, password: String, device: String) =
+        iface != null && owns(ssid, password, device)
+
     fun owns(ssid: String?, password: String?, device: String?) =
         created && name != null && name == ssid && secret == password && (iface == null || iface == device)
+}
+
+/** Main thread only. Never persist credentials or infer ownership from a name prefix. */
+internal class FailedGroupCleanup {
+    private var last: Pair<String, GroupLease>? = null
+
+    fun remember(address: String, lease: GroupLease) { last = address to lease }
+
+    fun clear(lease: GroupLease) {
+        if (last?.second === lease) last = null
+    }
+
+    fun claim(address: String, ssid: String, password: String, iface: String): Boolean {
+        val (previous, lease) = last ?: return false
+        if (address.isBlank() || previous != address || !lease.confirmed(ssid, password, iface)) return false
+        last = null
+        return true
+    }
 }

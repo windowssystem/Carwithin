@@ -20,6 +20,9 @@ class CycloneSessionTest {
     @Test fun vogeTimeSyncAndFrameLoss() = exercise(InstrumentModel.VOGE_SR250GT)
 
     @Test fun nwtReverseConnectionDuringProbeRetry() = exercise(InstrumentModel.WUYANG_NWT150_PRO_2025)
+    @Test fun nwtCompatibilityNegotiation() = exercise(InstrumentModel.WUYANG_NWT150_COMPAT)
+    @Test fun nkStandardClockAndHeartbeats() = exercise(InstrumentModel.CFMOTO_800NK_STANDARD)
+    @Test fun zontes703HeartbeatComparison() = exercise(InstrumentModel.ZONTES_703RR_HEARTBEAT)
     @Test fun nwzNegotiation() = exercise(InstrumentModel.HONDA_NWZ150)
     @Test fun storrPortraitNegotiation() = exercise(InstrumentModel.GAOKIN_STORR500)
     @Test fun ds625TimeBeforeMedia() = exercise(InstrumentModel.VOGE_DS625X_2026)
@@ -27,6 +30,7 @@ class CycloneSessionTest {
     @Test fun qj600TimeBeforeMedia() = exercise(InstrumentModel.QJ_SAI_600_RS)
     @Test fun koveTravelTimeBeforeMedia() = exercise(InstrumentModel.KOVE_800X_TRAVEL_2023)
     @Test fun ufr150Control() = exercise(InstrumentModel.HAOJUE_UFR150_VVL)
+    @Test fun zontes175DualHeartbeat() = exercise(InstrumentModel.ZONTES_175V_2026)
     @Test fun zontesDualHeartbeat() = exercise(InstrumentModel.ZONTES_368G)
     @Test fun cfmotoDualHeartbeat() = exercise(InstrumentModel.CFMOTO_500SR)
 
@@ -89,7 +93,7 @@ class CycloneSessionTest {
                 val other = if (profile.rc401()) control() else null
                 if (profile.vogeSr250Gt()) {
                     assertFalse(connection.shouldReopen(java.net.SocketTimeoutException()))
-                    // No reply to the 800MT-X-only request. The next reply must be time sync.
+                    // No reply to the CFMOTO-specific request. The next reply must be time sync.
                     for (code in listOf(0x10600, 0x10450, 0x10050))
                         main.getOutputStream().write(TailingProtocol.message(code, null))
                     expect(main, 0x10451)
@@ -115,7 +119,16 @@ class CycloneSessionTest {
                     for (code in listOf(0x103b0, 0x10430, 0x10630, 0x104a0))
                         assertTrue(command(main, code).isEmpty())
                 }
-                val secondary = if (model == InstrumentModel.ZONTES_368G || model == InstrumentModel.CFMOTO_500SR) {
+                if (profile.cfmoto800Nk()) {
+                    assertEquals(45, command(main, 0x10600).size)
+                    assertTrue(String(command(main, 0x10450)).contains("currentTimeZone"))
+                }
+                if (model == InstrumentModel.WUYANG_NWT150_COMPAT) {
+                    main.getOutputStream().write(TailingProtocol.message(0x103e0, """{"sn":"test"}"""))
+                    expect(main, 0x201c0)
+                }
+                val secondary = if (profile.transport() == StreamProfile.Transport.PXC_HEARTBEAT_TCP ||
+                    profile.cfmoto800Nk() || profile.zontes175V()) {
                     client(10922).also { second ->
                         repeat(2) {
                             command(main, 0x10000)
@@ -205,6 +218,10 @@ class CycloneSessionTest {
                         assertArrayEquals(byteArrayOf(6, 0, 0, 0), TailingProtocol.exact(video.getInputStream(), 4))
                         assertArrayEquals(slice, TailingProtocol.exact(video.getInputStream(), slice.size))
                     }
+                }
+                if (profile.cfmoto800Nk()) {
+                    assertTrue(connection.shouldReopen(java.io.EOFException()))
+                    assertFalse(connection.shouldReopen(java.io.IOException("invalid payload")))
                 }
                 if (other != null) {
                     repeat(2) { expect(main, 0x201d0); expect(other, 0x201d0) }

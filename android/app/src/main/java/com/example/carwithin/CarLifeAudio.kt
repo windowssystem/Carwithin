@@ -182,6 +182,10 @@ internal class CarLifeAudio(
             // The application already primes this stream. Don't wait for a second
             // half-second buffer inside AudioTrack, especially for a one-packet prompt.
             runCatching { output.setStartThresholdInFrames(1) }
+        } else if (navigation) {
+            // Older AudioTrack implementations wait for the effective buffer to fill.
+            // Reduce only that threshold for short prompts, leaving media capacity intact.
+            runCatching { output.setBufferSizeInFrames(rate / 20) } // 50 ms, clamped by the device
         }
         runCatching { physicalOutput?.invoke() }.getOrNull()?.let { device ->
             val accepted = output.setPreferredDevice(device)
