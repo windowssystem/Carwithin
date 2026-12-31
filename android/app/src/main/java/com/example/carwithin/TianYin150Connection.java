@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-final class EryaH264Connection implements AutoCloseable {
+final class TianYin150Connection implements AutoCloseable {
     record Geometry(int width, int height, int fps, int bitrate) {}
 
     static final int MAX_PAYLOAD = 2 * 1024 * 1024;
@@ -44,7 +44,7 @@ final class EryaH264Connection implements AutoCloseable {
     private volatile Thread periodic;
     private int frames;
 
-    EryaH264Connection(StreamProfile profile, MirrorSession.Listener listener) {
+    TianYin150Connection(StreamProfile profile, MirrorSession.Listener listener) {
         this.profile = profile;
         this.listener = listener;
     }

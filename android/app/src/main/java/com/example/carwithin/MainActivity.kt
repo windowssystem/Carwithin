@@ -191,7 +191,7 @@ private val instrumentBrands = listOf(
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
     "荣 250" to listOf(InstrumentModel.RONG250),
     "天鹰" to listOf(InstrumentModel.TIANYING_TA150),
-    "雅迪" to listOf(InstrumentModel.YADEA),
+    "雅迪（实验）" to listOf(InstrumentModel.YADEA),
 )
 
 class MainActivity : ComponentActivity() {
@@ -339,7 +339,7 @@ class MainActivity : ComponentActivity() {
             easyConnBlePermissions.launch(missing.toTypedArray())
         }
     }
-    private var pendingEryaBleConnect: EryaBleLink.Device? = null
+    private var pendingEryaBleConnect: TianYin150BleLink.Device? = null
     private var pendingEryaBleShowAll = false
     private var wifiPrompt by mutableStateOf(false)
     private var pendingWifiConnect: (() -> Unit)? = null
@@ -349,16 +349,16 @@ class MainActivity : ComponentActivity() {
         pendingEryaBleConnect = null
         pendingEryaBleShowAll = false
         if (connectTarget != null) {
-            if (EryaBleLink.hasPermissions(this, scan = false)) connectEryaBle(connectTarget)
+            if (TianYin150BleLink.hasPermissions(this, scan = false)) connectEryaBle(connectTarget)
             else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
         } else {
-            if (EryaBleLink.hasPermissions(this, scan = true)) projection?.scanEryaBle(showAll)
+            if (TianYin150BleLink.hasPermissions(this, scan = true)) projection?.scanEryaBle(showAll)
             else android.widget.Toast.makeText(this, "请允许蓝牙与附近 Wi-Fi 设备权限", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun scanEryaBle(showAll: Boolean = false) {
-        val missing = EryaBleLink.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val missing = TianYin150BleLink.permissions(scan = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) projection?.scanEryaBle(showAll) else {
             pendingEryaBleConnect = null
             pendingEryaBleShowAll = showAll
@@ -369,13 +369,13 @@ class MainActivity : ComponentActivity() {
     private fun wifiEnabled(): Boolean =
         (applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)?.isWifiEnabled == true
 
-    private fun connectEryaBle(device: EryaBleLink.Device) {
+    private fun connectEryaBle(device: TianYin150BleLink.Device) {
         if (!wifiEnabled()) {
             pendingWifiConnect = { connectEryaBle(device) }
             wifiPrompt = true
             return
         }
-        val missing = EryaBleLink.permissions(scan = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val missing = TianYin150BleLink.permissions(scan = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) projection?.connectEryaBle(device) else {
             pendingEryaBleConnect = device
             pendingEryaBleShowAll = false
@@ -471,7 +471,6 @@ class MainActivity : ComponentActivity() {
             showHostSetup = true
             null
         }
-    }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1805,7 +1804,7 @@ class MainActivity : ComponentActivity() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Rule()
-                Setting(Icons.Outlined.Search, Blue, "扫描并直连雅迪仪表 Wi-Fi（自动）", enabled = !state.connecting) {
+                Setting(Icons.Outlined.Search, Blue, "扫描并直连雅迪仪表 Wi-Fi（自动 · 实验）", enabled = !state.connecting) {
                     connectYadeaAp()
                 }
             } else if (!state.connected && !state.connecting && (state.model.supportsPeer || state.model.supportsAp)) {

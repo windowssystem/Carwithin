@@ -7,7 +7,8 @@ internal val ProjectionState.canChangeModel get() = !carLifeRunning && !outputRu
 internal val InstrumentModel.p2pOnly get() = supportsVehicleBle || this == TAILING
 internal val InstrumentModel.usesSymHotspot get() = this == SYM_CRUISYM_250_2026 || this == SYM_HUSKY150_2026
 internal val InstrumentModel.apOnly get() = usesSymHotspot
-internal val InstrumentModel.supportsPeer get() = isInstrument && !usesEasyConnBle && this != ZONGSHEN_RC401 && !apOnly
+internal val InstrumentModel.supportsPeer get() = isInstrument && !usesEasyConnBle && this != TIANYING_TA150 && !usesYadea && this != ZONGSHEN_RC401 && !apOnly
+internal val InstrumentModel.keepsInstrumentConnected get() = this == TIANYING_TA150 || this == YADEA
 internal val InstrumentModel.hasInstrumentQr get() = name.startsWith("CFMOTO_") ||
     this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD || this == SYM_HUSKY150_2026
 
@@ -16,6 +17,8 @@ internal val InstrumentModel.connectionMethod: String get() = when {
     p2pOnly -> "P2P 直连"
     apOnly -> "仪表热点（AP）直连"
     usesEasyConnBle -> "蓝牙配网 · 手机建组"
+    this == TIANYING_TA150 -> "仪表蓝牙（Erya 配网）"
+    usesYadea -> "自动扫描仪表热点（实验）"
     usesThinkerRide -> "仪表蓝牙 + Wi-Fi"
     this == ZONGSHEN_RC401 -> "仪表加入手机热点"
     preferGateway -> "仪表热点优先 · 可尝试 P2P"
@@ -30,6 +33,8 @@ internal val InstrumentModel.setup: String get() = when {
     this == VOGE_250RR -> "开启仪表互联，连接仪表热点，确认网关是仪表地址。启动投屏后等待仪表回连。"
     this == TAILING_SEVEN -> "连接台铃七寸仪表网络，启动投屏并保持仪表在互联页面，等待仪表回连。"
     this == TAILING -> "开启台铃仪表投屏，退出其他投屏应用。保持手机 Wi-Fi 开关开启，扫描并选择台铃 P2P 设备，无需加入普通热点。"
+    this == TIANYING_TA150 -> "天鹰 TA150 仅需蓝牙：仪表打开蓝牙并进入互联页面，到「连接设置 → Erya 蓝牙网关配网」选择仪表蓝牙（如 BXEY_XXXX）即可自动配网投屏。"
+    usesYadea -> "雅迪 S600 仅需 Wi-Fi：到「连接设置」点击扫描并直连仪表热点（YD…ICM），无需输入密码；退出 CarLife 后保持仪表连接，停止投屏或断开时自动释放热点并恢复原 Wi-Fi。"
     this == ZONGSHEN_RC401 -> "先用原厂应用激活仪表并退出投屏。开启手机个人热点，让仪表加入，再从手机热点设备列表查出仪表的 IPv4 地址。"
     usesEasyConnBle -> "关闭个人热点，打开 Wi-Fi 和蓝牙。在仪表「连接设置 → WIFI连接」页停留，扫描并选择仪表蓝牙，由手机建立 P2P 组。"
     this == ZONTES_175V_2026 -> "打开仪表手机互联，连接本车热点，退出升仕智能投屏。底部默认留出 32 像素避开转速栏，可在显示区域内调整。"
@@ -73,7 +78,7 @@ internal val InstrumentModel.usage: String get() = buildString {
     append("1　先在停车时操作\n安装并打开一次百度 CarLife+ 或兼容的系统车联组件，完成授权。在首页「当前输出」选择浏览器或仪表，核对尺寸、年款和版本。")
     append("\n\n2　$title · $connectionMethod\n$setup")
     if (supportsPeer && this@usage != WUYANG_NWT150_COMPAT) append("\n进入输出设置，点击「扫描 P2P 仪表」。扫描不到时，请检查附近设备权限、Wi-Fi 和系统定位开关。仅在核对设备地址后使用「显示全部 P2P 设备」。")
-    if (supportsAp) append("\n使用「扫描 AP 仪表」查看附近热点。点名称进入系统 Wi-Fi，加入仪表热点后返回确认。不要选择家庭或办公网络。不同固件可用方式可能不同。")
+    if (supportsAp && !usesYadea) append("\n使用「扫描 AP 仪表」查看附近热点。点名称进入系统 Wi-Fi，加入仪表热点后返回确认。不要选择家庭或办公网络。不同固件可用方式可能不同。")
     if (isInstrument) append("\n\n3　检查仪表\n连接后可先点「动态测试图」。仪表上图案持续变化，说明视频链路可用。点「停止测试」，回首页启动本机 CarLife。")
     append("\n\n启动与切换\n启动后按车联组件提示操作，再回到 CarWithin。")
     if (isInstrument) append("手机预览只表示已收到画面，仪表还需连接。若只有测试图能显示，请检查车联组件和授权。")

@@ -117,7 +117,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     RONG250("荣 250 豪华版（2024 款，实验）",
         StreamProfile.easyConn(800, 608, 30, 3500000, StreamProfile.Transport.EASYCONN_BLE_TCP)),
     TIANYING_TA150("天鹰 TA150（实验）", StreamProfile.eryaH264Profile()),
-    YADEA("雅迪 S600（5 寸仪表）", StreamProfile.yadeaProfile());
+    YADEA("雅迪 S600（实验）", StreamProfile.yadeaProfile());
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
@@ -135,7 +135,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     val preferGateway get() = this == VOGE_250RR || profile?.legacyPxc() == true || is500rr || this == GAOKIN_STORR500 || this == VOGE_DS625X_2026
     val usesManualGateway get() = preferGateway || this == HAOJUE_UFR150_VVL ||
         this == QJ_SAI_600_RS || this == KOVE_800X_TRAVEL_2023
-    val supportsAp get() = (supportsPeer || apOnly) && !p2pOnly
+    val supportsAp get() = (supportsPeer || apOnly || usesYadea) && !p2pOnly && this != TIANYING_TA150
     val apGateway get() = when (this) {
         SYM_CRUISYM_250_2026, SYM_HUSKY150_2026 -> null
         HONDA_NWF150 -> "192.168.0.1"

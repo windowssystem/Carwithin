@@ -30,7 +30,10 @@ class ConnectionGuideTest {
     @Test fun specialTopologiesDoNotGetGenericConnectionActions() {
         for (model in InstrumentModel.values()) {
             assertTrue(model.setup.isNotBlank())
-            if (model == BROWSER || model.usesEasyConnBle || model == ZONGSHEN_RC401) {
+            if (model.usesYadea) {
+                assertTrue(model.supportsAp && model.usesNamedAp)
+                assertFalse(model.supportsPeer || model.hasInstrumentQr || model.matchesP2p("unknown", true))
+            } else if (model == BROWSER || model.usesEasyConnBle || model == InstrumentModel.TIANYING_TA150 || model == ZONGSHEN_RC401) {
                 assertFalse(model.supportsAp || model.supportsPeer || model.hasInstrumentQr)
                 assertFalse(model.matchesP2p("unknown", true))
             } else if (model.apOnly) {

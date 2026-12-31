@@ -1,4 +1,4 @@
-﻿package com.example.carwithin
+package com.example.carwithin
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -45,6 +45,13 @@ private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_P
 internal fun defaultCarLifeResolutionMode(model: InstrumentModel): CarLifeResolutionMode =
     if (model == InstrumentModel.CFMOTO_800MTX || model == InstrumentModel.TIANYING_TA150) CarLifeResolutionMode.INSTRUMENT_SMOOTH
     else DEFAULT_CARLIFE_RESOLUTION_MODE
+
+/** TA150 为竖屏仪表：忽略其他车型留下的横屏画布选项，始终按竖屏比例请求 CarLife 画布。 */
+internal fun portraitResolutionMode(model: InstrumentModel, mode: CarLifeResolutionMode): CarLifeResolutionMode =
+    if (model == InstrumentModel.TIANYING_TA150 &&
+        mode != CarLifeResolutionMode.INSTRUMENT_SMOOTH &&
+        mode != CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL) defaultCarLifeResolutionMode(model)
+    else mode
 
 internal fun resolutionPreference(model: InstrumentModel) =
     if (model == InstrumentModel.CFMOTO_800MTX) "carlife_resolution_mode_800mtx" else "carlife_resolution_mode"
@@ -156,7 +163,7 @@ internal data class ProjectionState(
     val vehicleLabel: String = "",
     val thinkerRideDevice: ThinkerRideBle.Device? = null,
     val easyConnBleDevice: EasyConnBleLink.Device? = null,
-    val eryaBleDevice: EryaBleLink.Device? = null,
+    val eryaBleDevice: TianYin150BleLink.Device? = null,
 )
 
 class ProjectionService : Service() {
@@ -327,8 +334,8 @@ class ProjectionService : Service() {
     internal val thinkerRideScanner by lazy { ThinkerRideBle.Scanner(this) }
     internal val easyConnBleScanner by lazy { EasyConnBleLink.Scanner(this) }
     private var easyConnBleLink: EasyConnBleLink? = null
-    internal val eryaBleScanner by lazy { EryaBleLink.Scanner(this) }
-    private var eryaBleLink: EryaBleLink? = null
+    internal val eryaBleScanner by lazy { TianYin150BleLink.Scanner(this) }
+    private var eryaBleLink: TianYin150BleLink? = null
     /** Host launch deferred until the Erya BLE provisioning finishes (needs a foreground app). */
     private var pendingHostLaunch: (() -> Unit)? = null
     private var route: P2pController.Route? = null
@@ -337,6 +344,72 @@ class ProjectionService : Service() {
     private var yadeaApPending: YadeaApLink? = null
     private var yadeaApBusy = false
     private var yadeaApGeneration = 0
+    private val yadeaCanvasLock = java.util.concurrent.locks.ReentrantLock()
+    private val yadeaCanvasChanged = yadeaCanvasLock.newCondition()
+    private var yadeaDisplayWidth = 0
+    private var yadeaDisplayHeight = 0
+    private var yadeaDisplayFps = 0
+    private var yadeaCanvasSessionActive = false
+
+    private fun beginYadeaCanvasSession() {
+        yadeaCanvasLock.lock()
+        try {
+            yadeaDisplayWidth = 0
+            yadeaDisplayHeight = 0
+            yadeaDisplayFps = 0
+            yadeaCanvasSessionActive = true
+            yadeaCanvasChanged.signalAll()
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    private fun endYadeaCanvasSession() {
+        yadeaCanvasLock.lock()
+        try {
+            yadeaCanvasSessionActive = false
+            yadeaCanvasChanged.signalAll()
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    private fun noteYadeaDisplay(width: Int, height: Int, fps: Int) {
+        if (width !in 16..3840 || height !in 16..2160) return
+        yadeaCanvasLock.lock()
+        try {
+            yadeaDisplayWidth = width
+            yadeaDisplayHeight = height
+            if (fps > 0) yadeaDisplayFps = fps
+            yadeaCanvasChanged.signalAll()
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
+
+    /**
+     * 雅迪仪表会在握手时给出自己的显示窗口尺寸；5 寸仪表固定按 800×400 出图（见 MirrorSession.runYadea）。
+     * 让 CarWith/CarLife 直接按该尺寸渲染，避免先请求 848×480 再缩放/加黑边。
+     */
+    private fun awaitYadeaCanvas(reqWidth: Int, reqHeight: Int, reqFps: Int): IntArray {
+        val deadline = SystemClock.elapsedRealtime() + 4_000L
+        yadeaCanvasLock.lock()
+        try {
+            while (yadeaDisplayWidth <= 0 && yadeaCanvasSessionActive) {
+                val remain = deadline - SystemClock.elapsedRealtime()
+                if (remain <= 0) break
+                yadeaCanvasChanged.await(minOf(remain, 200L), java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            val width = if (yadeaDisplayWidth > 0) yadeaDisplayWidth else reqWidth
+            val height = if (yadeaDisplayHeight > 0) yadeaDisplayHeight else reqHeight
+            // 雅迪仪表 0x20 握手里还给了出图帧率（5 寸为 10 FPS）。按它向 CarWith 请求，
+            // 与 HyperCar/雅迪助手一致；请求 60 FPS 会让 CarWith 的编码/布局策略偏离仪表能力。
+            val fps = if (yadeaDisplayFps > 0) yadeaDisplayFps.coerceIn(5, 60) else reqFps
+            return intArrayOf(width, height, fps)
+        } finally {
+            yadeaCanvasLock.unlock()
+        }
+    }
     private var bypassApRoute = false
     private var pendingProfileApSave: Triple<String, PanelAp, String>? = null
     private var selectedAp: Hotspot? = null
@@ -389,7 +462,7 @@ class ProjectionService : Service() {
                 thinkerRideDevice = savedThinkerRide(initialModel),
                 easyConnBleDevice = savedEasyConnBle(initialModel),
                 eryaBleDevice = settings.getString("erya_ble_address", null)?.let { address ->
-                    EryaBleLink.Device(address, settings.getString("erya_ble_name", "仪表") ?: "仪表")
+                    TianYin150BleLink.Device(address, settings.getString("erya_ble_name", "仪表") ?: "仪表")
                 })
         }
         vehicleBle = NinebotVehicleBle(this, ::record, ::vehicleNavigationChanged)
@@ -768,7 +841,7 @@ class ProjectionService : Service() {
         action()
     }
 
-    internal fun connectEryaBle(device: EryaBleLink.Device) {
+    internal fun connectEryaBle(device: TianYin150BleLink.Device) {
         if (!state.value.model.usesEryaBle || state.value.connecting || route != null) return
         eryaBleScanner.stop()
         settings.edit()
@@ -777,8 +850,8 @@ class ProjectionService : Service() {
             .apply()
         mutableState.update { it.copy(eryaBleDevice = device, connecting = true, connected = false) }
         eryaBleLink?.close()
-        lateinit var link: EryaBleLink
-        link = EryaBleLink(
+        lateinit var link: TianYin150BleLink
+        link = TianYin150BleLink(
             context = applicationContext,
             device = device,
             onStatus = { message, connecting ->
@@ -788,7 +861,7 @@ class ProjectionService : Service() {
             },
             onLog = ::record,
             onRoute = { next ->
-                if (eryaBleLink !== link) return@EryaBleLink
+                if (eryaBleLink !== link) return@TianYin150BleLink
                 if (next != route) stopOutput()
                 apRoute = false
                 route = next
@@ -803,7 +876,7 @@ class ProjectionService : Service() {
                 launchPendingHost()
             },
             onFailed = { reason ->
-                if (eryaBleLink !== link) return@EryaBleLink
+                if (eryaBleLink !== link) return@TianYin150BleLink
                 eryaBleLink = null
                 pendingHostLaunch = null
                 stopOutput()
@@ -1117,7 +1190,6 @@ class ProjectionService : Service() {
 
     /** CarWith 按车机标识保存横竖屏/分辨率设置，固定标识才能让设置稳定复用。 */
     private fun carLifeReceiverId(): String = "receiver_id_" + state.value.model.name
-    }
 
     private fun vehicleTargetKey(): String? = vehicleBle.state.value.saved?.let {
         "vehicle_route_${it.address}_${state.value.model.name}"
@@ -1304,7 +1376,8 @@ class ProjectionService : Service() {
             session.link.setCanvasResolver { width, height, fps -> awaitYadeaCanvas(width, height, fps) }
         }
         source = session
-        previous?.close()
+        val preservePreview = output != null && !state.value.testPattern && state.value.model.keepsInstrumentConnected
+        previous?.close(clearPreview = !preservePreview)
         if (previous != null) mutableState.update {
             it.copy(diagnostics = it.diagnostics.copy(sourceSize = null, media = "未收到数据", navigation = "未收到数据"))
         }
@@ -1353,7 +1426,7 @@ class ProjectionService : Service() {
                 return
             }
             val saved = state.value.eryaBleDevice
-            val canBleReconnect = canReconnect && EryaBleLink.hasPermissions(this, scan = false)
+            val canBleReconnect = canReconnect && TianYin150BleLink.hasPermissions(this, scan = false)
             val message = when {
                 state.value.connecting -> "正在通过蓝牙与天鹰 TA150 配网…"
                 saved == null -> "请先在输出设置中扫描并连接天鹰 TA150 仪表蓝牙"
@@ -1478,7 +1551,9 @@ class ProjectionService : Service() {
 
     private fun finishSource(session: CarLifeSession, message: String) {
         if (source !== session) return
-        if (message != "CarLife 已停止") reportProblem("CarLife 来源结束")
+        val keepConnected = !state.value.testPattern && output != null && state.value.connected &&
+            state.value.model.keepsInstrumentConnected
+        if (!keepConnected && message != "CarLife 已停止") reportProblem("CarLife 来源结束")
         source = null
         pendingHostLaunch = null
         wantedCanvas = null
@@ -1489,6 +1564,16 @@ class ProjectionService : Service() {
         inspection++
         endVehicleNavigation()
         if (state.value.connecting) disconnect()
+        if (keepConnected) {
+            session.close(clearPreview = false)
+            val kept = "仪表已保持连接，等待 CarLife 画面"
+            mutableState.update {
+                it.copy(carLifeRunning = false, pictureReady = false, fullAmapPending = false,
+                    source = kept, output = kept, outputFailure = null)
+            }
+            record("$message；仪表已保持连接")
+            return
+        }
         if (!state.value.testPattern) {
             stopOutput()
             if (easyConnBleLink != null || eryaBleLink != null || profileAp.isActive ||
@@ -1723,6 +1808,7 @@ class ProjectionService : Service() {
     }
 
     private fun stopOutput(message: String = "投屏已停止") {
+        endYadeaCanvasSession()
         dashboardTouch.release()
         val session = output ?: return
         output = null
@@ -2299,7 +2385,9 @@ class ProjectionService : Service() {
             } else null
             awaitingRecovery = null
             instrumentWaitingForKey = enabled
-            preview.clear()
+            if (!(enabled && output != null && !state.value.testPattern && state.value.model.keepsInstrumentConnected)) {
+                preview.clear()
+            }
             if (enabled) receiver.execute { requestFrame() }
         }
 
@@ -2374,7 +2462,8 @@ class ProjectionService : Service() {
         }
 
         @Synchronized
-        fun close() {
+        fun close(clearPreview: Boolean = true) {
+            if (closed) return
             closed = true
             runCatching { routing?.unregisterAudioDeviceCallback(devices) }
             link.stop()
@@ -2383,7 +2472,7 @@ class ProjectionService : Service() {
             surfaceDecoder.closeCodec()
             instrumentDecoder?.release()
             instrumentDecoder = null
-            preview.clear()
+            if (clearPreview) preview.clear()
         }
     }
 

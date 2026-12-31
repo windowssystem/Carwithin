@@ -42,13 +42,14 @@ import java.util.UUID
  * reads the instrument IP from aaa1 so the Erya H.264 link can connect to it.
  */
 @SuppressLint("MissingPermission")
-internal class EryaBleLink(
+internal class TianYin150BleLink(
     private val context: Context,
     private val device: Device,
     private val onStatus: (String, Boolean) -> Unit,
     private val onLog: (String) -> Unit,
     private val onRoute: (P2pController.Route) -> Unit,
     private val onFailed: (String) -> Unit,
+    private val onDeviceResolved: (Device) -> Unit = {},
 ) {
     data class Device(val address: String, val name: String)
     data class ScanState(val devices: List<Device> = emptyList(), val status: String = "", val scanning: Boolean = false)
@@ -81,7 +82,7 @@ internal class EryaBleLink(
                         val bleDevice = result.device ?: return
                         val name = (result.scanRecord?.deviceName ?: runCatching { bleDevice.name }.getOrNull()).orEmpty().trim()
                         val hasEryaService = result.scanRecord?.serviceUuids?.contains(ParcelUuid(SERVICE_UUID)) == true
-                        val matchesName = EryaBleProtocol.matchesDeviceName(name)
+                        val matchesName = TianYin150BleProtocol.matchesDeviceName(name)
                         if (!hasEryaService && !matchesName && !(showAll && name.isNotEmpty())) return
                         val found = Device(bleDevice.address, name.ifEmpty { "仪表 (${bleDevice.address.takeLast(5)})" })
                         main.post {
@@ -157,11 +158,24 @@ internal class EryaBleLink(
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var hotspotReservation: WifiManager.LocalOnlyHotspotReservation? = null
 
+    private var targetAddress = device.address
+    private var scanBeforeConnect = false
+    private var connectScanner: BluetoothLeScanner? = null
+    private var connectScanCallback: ScanCallback? = null
+    private val connectScanTimeout = Runnable {
+        if (closed || routeDelivered) return@Runnable
+        stopConnectScan()
+        retryConnect("未扫描到仪表蓝牙")
+    }
     private val connectTimeout = Runnable {
         fail("蓝牙配网超时，请确认仪表已打开蓝牙并停留在手机互联页面后重试")
     }
     private val connectWatchdog = Runnable { retryConnect("连接超时") }
     private val mtuFallback = Runnable { discoverServicesOnce() }
+    private val discoverTimeout = Runnable {
+        if (closed || routeDelivered || chars.isNotEmpty()) return@Runnable
+        retryConnect("发现仪表蓝牙服务超时")
+    }
     private val readTimeout = Runnable {
         val pending = readCallback ?: return@Runnable
         readCallback = null
@@ -194,7 +208,7 @@ internal class EryaBleLink(
                 sendCredentials(ssid, pwd)
             }
             if (++p2pPollRetries < P2P_POLL_MAX) {
-                main.postDelayed(this, 400)
+                main.postDelayed(this, 250)
             } else {
                 onLog("Erya P2P：Wi-Fi Direct 热点未就绪，改用手机热点")
                 stopP2pGroup()
@@ -216,10 +230,12 @@ internal class EryaBleLink(
                 return@post
             }
             onStatus("正在连接仪表蓝牙 ${device.name}…", true)
-            onLog("Erya BLE：开始连接 ${device.name} (${device.address})")
+            onLog("Erya BLE：开始连接 ${device.name} ($targetAddress)")
             main.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS)
             connectAttempt = 0
-            val elapsed = SystemClock.elapsedRealtime() - (lastClosedAt.remove(device.address) ?: 0L)
+            val closedAt = lastClosedAt.remove(targetAddress)
+            scanBeforeConnect = closedAt != null
+            val elapsed = SystemClock.elapsedRealtime() - (closedAt ?: 0L)
             val grace = (RECONNECT_GRACE_MS - elapsed).coerceAtLeast(0L)
             if (grace > 0L) main.postDelayed({ beginConnect() }, grace) else beginConnect()
         }
@@ -234,9 +250,74 @@ internal class EryaBleLink(
         }
         if (connectAttempt > 0) onLog("Erya BLE：重新发起蓝牙连接（第 ${connectAttempt + 1} 次）")
         releaseGatt()
+        // 首次连接直接连缓存的仪表地址（刚扫描选中，省去扫描等待）；断开后的重连/重试先短扫描一次
+        // 让系统刷新广播与缓存，扫到仪表后立即连接，避免断开后直连失败（status 133 或卡在连接中）。
+        if ((scanBeforeConnect || connectAttempt > 0) &&
+            hasPermissions(context, scan = true) && startConnectScan(bluetooth)) return
+        connectGattTo(bluetooth.getRemoteDevice(targetAddress))
+    }
+
+    private fun startConnectScan(bluetooth: BluetoothAdapter): Boolean {
+        val bleScanner = runCatching { bluetooth.bluetoothLeScanner }.getOrNull() ?: return false
+        stopConnectScan()
+        val candidate = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val found = result.device ?: return
+                val name = (result.scanRecord?.deviceName ?: runCatching { found.name }.getOrNull()).orEmpty().trim()
+                val addressMatch = found.address.equals(targetAddress, ignoreCase = true)
+                val nameMatch = device.name.isNotEmpty() && name == device.name
+                if (!addressMatch && !nameMatch) return
+                main.post {
+                    if (closed || routeDelivered || connectScanCallback !== this) return@post
+                    stopConnectScan()
+                    if (!addressMatch) {
+                        onLog("Erya BLE：仪表蓝牙地址已更新 ${device.address} → ${found.address}")
+                        targetAddress = found.address
+                        onDeviceResolved(Device(found.address, device.name))
+                    }
+                    connectGattTo(found)
+                }
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                main.post {
+                    if (closed || routeDelivered || connectScanCallback !== this) return@post
+                    stopConnectScan()
+                    onLog("Erya BLE：连接前扫描失败（$errorCode），直接尝试连接")
+                    adapter(context)?.let { connectGattTo(it.getRemoteDevice(targetAddress)) }
+                }
+            }
+        }
+        return try {
+            bleScanner.startScan(
+                null,
+                ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+                candidate,
+            )
+            connectScanner = bleScanner
+            connectScanCallback = candidate
+            onLog("Erya BLE：扫描定位仪表 ${device.name} ($targetAddress)")
+            main.removeCallbacks(connectScanTimeout)
+            main.postDelayed(connectScanTimeout, CONNECT_SCAN_TIMEOUT_MS)
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+    }
+
+    private fun stopConnectScan() {
+        main.removeCallbacks(connectScanTimeout)
+        connectScanCallback?.let { cb -> runCatching { connectScanner?.stopScan(cb) } }
+        connectScanCallback = null
+        connectScanner = null
+    }
+
+    private fun connectGattTo(target: BluetoothDevice) {
+        if (closed || routeDelivered) return
         try {
-            val next = bluetooth.getRemoteDevice(device.address)
-                .connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            val next = target.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
             if (next == null) {
                 retryConnect("无法发起仪表蓝牙连接")
                 return
@@ -252,14 +333,17 @@ internal class EryaBleLink(
     private fun retryConnect(reason: String) {
         if (closed || routeDelivered) return
         main.removeCallbacks(connectWatchdog)
+        stopConnectScan()
         releaseGatt()
         connectAttempt++
         if (connectAttempt >= MAX_CONNECT_ATTEMPTS) {
             fail("仪表蓝牙连接失败：$reason（已尝试 $MAX_CONNECT_ATTEMPTS 次），请确认仪表已打开蓝牙并停留在手机互联页面后重试")
             return
         }
-        onLog("Erya BLE：$reason，${CONNECT_RETRY_DELAY_MS}ms 后重试（第 ${connectAttempt + 1} 次）")
-        main.postDelayed({ beginConnect() }, CONNECT_RETRY_DELAY_MS)
+        val delay = (CONNECT_RETRY_DELAY_MS * connectAttempt).coerceAtMost(MAX_CONNECT_RETRY_DELAY_MS)
+        onLog("Erya BLE：$reason，${delay}ms 后重试（第 ${connectAttempt + 1} 次）")
+        onStatus("正在连接仪表蓝牙 ${device.name}（重试 ${connectAttempt + 1}/$MAX_CONNECT_ATTEMPTS）…", true)
+        main.postDelayed({ beginConnect() }, delay)
     }
 
     private fun releaseGatt() {
@@ -270,6 +354,7 @@ internal class EryaBleLink(
         chars.clear()
         main.removeCallbacks(connectWatchdog)
         main.removeCallbacks(mtuFallback)
+        main.removeCallbacks(discoverTimeout)
         runCatching { active.disconnect() }
         runCatching { active.close() }
     }
@@ -296,7 +381,11 @@ internal class EryaBleLink(
                 onStatus("蓝牙已连接，正在发现服务…", true)
                 onLog("Erya BLE：已连接，请求 MTU 512")
                 val requested = runCatching { g.requestMtu(512) }.getOrDefault(false)
-                if (!requested) main.postDelayed(mtuFallback, 300)
+                if (!requested) onLog("Erya BLE：MTU 请求未受理，直接发现服务")
+                // 重连时部分机型 requestMtu 返回 true 却不再回调 onMtuChanged；
+                // 无论是否受理都兜底发现服务，避免一直停在“正在发现服务”。
+                main.removeCallbacks(mtuFallback)
+                main.postDelayed(mtuFallback, if (requested) MTU_FALLBACK_MS else 300L)
             }
         }
 
@@ -306,8 +395,9 @@ internal class EryaBleLink(
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = onMain(g) {
+            main.removeCallbacks(discoverTimeout)
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                fail("发现仪表蓝牙服务失败（$status）")
+                retryConnect("发现仪表蓝牙服务失败（$status）")
                 return@onMain
             }
             setupCharacteristics(g)
@@ -347,10 +437,21 @@ internal class EryaBleLink(
 
     private fun discoverServicesOnce() {
         if (closed || discovered) return
+        val g = gatt ?: return
         discovered = true
         main.removeCallbacks(mtuFallback)
-        val g = gatt ?: return
-        if (!g.discoverServices()) fail("无法发现仪表蓝牙服务")
+        val started = try {
+            g.discoverServices()
+        } catch (_: SecurityException) {
+            fail("仪表蓝牙权限已撤销")
+            return
+        }
+        if (!started) {
+            retryConnect("无法发现仪表蓝牙服务")
+            return
+        }
+        main.removeCallbacks(discoverTimeout)
+        main.postDelayed(discoverTimeout, DISCOVER_TIMEOUT_MS)
     }
 
     private fun setupCharacteristics(g: BluetoothGatt) {
@@ -376,7 +477,7 @@ internal class EryaBleLink(
         if (closed) return
         onStatus("正在读取仪表蓝牙密钥…", true)
         readChar(MAC_UUID) { value ->
-            val parsed = EryaBleProtocol.parseMacAndKey(value)
+            val parsed = TianYin150BleProtocol.parseMacAndKey(value)
             if (parsed == null) {
                 if (++macRetries < MAC_MAX_RETRIES) {
                     main.postDelayed({ beginReadMac() }, 700)
@@ -392,7 +493,7 @@ internal class EryaBleLink(
                     fail("无法写入仪表蓝牙特征 (aaa5)")
                     return@writeChar
                 }
-                main.postDelayed({ beginReadMode() }, 250)
+                main.postDelayed({ beginReadMode() }, 150)
             }
         }
     }
@@ -400,7 +501,7 @@ internal class EryaBleLink(
     private fun beginReadMode() {
         if (closed) return
         readChar(OK_UUID) { value ->
-            val mode = EryaBleProtocol.parseMode(value)
+            val mode = TianYin150BleProtocol.parseMode(value)
             if (mode != null) onLog("Erya BLE：仪表返回连接方式 $mode")
             when (mode) {
                 "-3" -> {
@@ -559,7 +660,7 @@ internal class EryaBleLink(
         if (closed) return
         val manager = p2pManager ?: return
         val channel = p2pChannel ?: return
-        val ssid = p2pWantedSsid.ifEmpty { "DIRECT-EY-${EryaBleProtocol.randomDigits(4)}" }
+        val ssid = p2pWantedSsid.ifEmpty { "DIRECT-EY-${TianYin150BleProtocol.randomDigits(4)}" }
         p2pWantedSsid = ssid
         val pwd = "12345678"
         if (!p2pGroupChecked) {
@@ -571,7 +672,7 @@ internal class EryaBleLink(
                 createP2pGroupInternal(manager, channel, ssid, pwd)
             }
             val fallback = Runnable { proceed() }
-            main.postDelayed(fallback, 1_200)
+            main.postDelayed(fallback, 600)
             try {
                 manager.requestGroupInfo(channel) { group ->
                     main.post {
@@ -617,7 +718,7 @@ internal class EryaBleLink(
                 p2pCreated = true
                 p2pPollRetries = 0
                 onLog("Erya P2P：组主创建请求成功，等待接口就绪")
-                main.postDelayed(p2pPollGroup, 400)
+                main.postDelayed(p2pPollGroup, 200)
             }
 
             override fun onFailure(reason: Int) {
@@ -689,12 +790,12 @@ internal class EryaBleLink(
         if (closed || routeDelivered) return
         readChar(IP_UUID) { value ->
             if (closed || routeDelivered) return@readChar
-            val ip = EryaBleProtocol.extractIpv4(value)
+            val ip = TianYin150BleProtocol.extractIpv4(value)
             if (ip != null) {
                 onLog("Erya BLE：仪表上报 IP $ip")
                 deliverRoute(ip)
             } else if (++ipRetries < IP_POLL_MAX) {
-                main.postDelayed({ pollInstrumentIp() }, 1_000)
+                main.postDelayed({ pollInstrumentIp() }, 500)
             } else {
                 fail("仪表未上报 Wi-Fi IP (aaa1)，请确认仪表已进入手机互联页面后重试")
             }
@@ -703,7 +804,7 @@ internal class EryaBleLink(
 
     private fun deliverRoute(remoteIp: String) {
         if (closed || routeDelivered) return
-        val remote = EryaBleProtocol.parseIpv4(remoteIp)
+        val remote = TianYin150BleProtocol.parseIpv4(remoteIp)
         if (remote == null) {
             fail("仪表返回的 IPv4 无效：$remoteIp")
             return
@@ -841,7 +942,7 @@ internal class EryaBleLink(
         val pending = readCallback ?: return
         readCallback = null
         main.removeCallbacks(readTimeout)
-        pending(value?.let { EryaBleProtocol.decodeText(it) })
+        pending(value?.let { TianYin150BleProtocol.decodeText(it) })
     }
 
     private fun handleWrite(uuid: UUID, ok: Boolean) {
@@ -902,6 +1003,9 @@ internal class EryaBleLink(
         if (closed) return
         closed = true
         main.removeCallbacksAndMessages(null)
+        connectScanCallback?.let { cb -> runCatching { connectScanner?.stopScan(cb) } }
+        connectScanCallback = null
+        connectScanner = null
         readCallback = null
         writeCallback = null
         chars.clear()
@@ -911,21 +1015,25 @@ internal class EryaBleLink(
         stopP2pGroup()
         releaseGatt()
         connected = false
-        lastClosedAt[device.address] = SystemClock.elapsedRealtime()
+        lastClosedAt[targetAddress] = SystemClock.elapsedRealtime()
     }
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 90_000L
         private const val CONNECT_ATTEMPT_TIMEOUT_MS = 6_000L
-        private const val CONNECT_RETRY_DELAY_MS = 250L
-        private const val MAX_CONNECT_ATTEMPTS = 4
-        // 仅给蓝牙栈留出极短的释放间隙；之前 500ms 会让每次重连都明显变慢。
-        private const val RECONNECT_GRACE_MS = 120L
+        private const val CONNECT_SCAN_TIMEOUT_MS = 2_500L
+        private const val CONNECT_RETRY_DELAY_MS = 450L
+        private const val MAX_CONNECT_RETRY_DELAY_MS = 2_000L
+        private const val MAX_CONNECT_ATTEMPTS = 3
+        private const val MTU_FALLBACK_MS = 800L
+        private const val DISCOVER_TIMEOUT_MS = 4_000L
+        // 给系统蓝牙栈留出释放旧 GATT 的时间；只在主动断开后的重连生效，首次连接不受影响。
+        private const val RECONNECT_GRACE_MS = 450L
         private val lastClosedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
         private const val WIFI_WAIT_MS = 2_500L
         private const val MAC_MAX_RETRIES = 12
         private const val MODE_MAX_RETRIES = 3
-        private const val IP_POLL_MAX = 45
+        private const val IP_POLL_MAX = 90
         private const val P2P_POLL_MAX = 30
         private const val ROUTE_MAX_RETRIES = 10
 
@@ -968,7 +1076,7 @@ internal class EryaBleLink(
 }
 
 /** Pure parsing helpers shared by the BLE provisioning flow and unit tests. */
-internal object EryaBleProtocol {
+internal object TianYin150BleProtocol {
     private val IPV4 = Regex("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})")
 
     fun decodeText(bytes: ByteArray): String = cleanText(String(bytes, Charsets.ISO_8859_1))

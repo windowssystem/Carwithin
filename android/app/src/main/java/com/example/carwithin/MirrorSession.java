@@ -25,6 +25,7 @@ public final class MirrorSession {
         default void input(boolean button, byte[] payload) {}
         default void acknowledged(long elapsed) {}
         default void transportLost(String reason) { finished(reason); }
+        default void yadeaDisplay(int width, int height, int fps) {}
     }
     private static final class KcpLinkLost extends IOException {
         KcpLinkLost() { super("九号七寸 KCP 确认超时"); }
@@ -69,11 +70,12 @@ public final class MirrorSession {
     private volatile NiuConnection niuConnection;
     private volatile Kove450RRConnection kove450RR;
     private volatile EryaConnection erya;
-    private volatile EryaH264Connection eryaT150;
+    private volatile TianYin150Connection eryaT150;
     private EryaPorts ports = new EryaPorts();
     void eryaPorts(EryaPorts value) { ports = value; }
     private volatile ThinkerRideConnection thinkerRide;
     private volatile ShouquConnection shouqu;
+    private volatile YadeaConnection yadea;
 
     public MirrorSession(android.content.Context context,P2pController.Route route,File capture,boolean repeatKey,StreamProfile profile,FrameSource source,Listener listener) {
         this(context, route, capture, repeatKey, profile, source, listener, null);
@@ -119,7 +121,7 @@ public final class MirrorSession {
         if (nx != null) nx.close();
         EryaConnection eryaSession = erya;
         if (eryaSession != null) eryaSession.close();
-        EryaH264Connection t150Session = eryaT150;
+        TianYin150Connection t150Session = eryaT150;
         if (t150Session != null) t150Session.close();
         Kove450RRConnection koveSession = kove450RR;
         if (koveSession != null) koveSession.close();
@@ -134,6 +136,8 @@ public final class MirrorSession {
             if(profile.isZeeho() || profile.easyConn())connection.cancelVideoRead();
             else connection.close();
         }
+        YadeaConnection yadeaSession = yadea;
+        if (yadeaSession != null) yadeaSession.requestStop(600);
 
     }
     private DatagramSocket socket(int port) throws Exception {
@@ -151,6 +155,7 @@ public final class MirrorSession {
         if (profile.transport()==StreamProfile.Transport.YUNMO_TCP && route!=null) { runYunmo(); return; }
         if(profile.transport()==StreamProfile.Transport.TAILING_TCP && route!=null){runTailing();return;}
         if(profile.transport()==StreamProfile.Transport.SHOUQU_JPEG_TCP && route!=null){runShouqu();return;}
+        if(profile.transport()==StreamProfile.Transport.YADEA_JPEG_UDP && route!=null){runYadea();return;}
         if (external != null && profile.codec()==StreamProfile.Codec.JPEG) { runDeclaredJpeg(); return; }
         if(profile.codec()==StreamProfile.Codec.JPEG){runJpeg();return;}
         boolean zeeho=(profile.isZeeho() || profile.easyConn()) && route!=null;
@@ -162,8 +167,8 @@ public final class MirrorSession {
         EryaConnection ity = profile.transport()==StreamProfile.Transport.ERYA_H264_TCP && !tianying && route!=null
             ? new EryaConnection(true) : null;
         erya = ity;
-        EryaH264Connection t150 = tianying && route!=null
-            ? new EryaH264Connection(profile, listener) : null;
+        TianYin150Connection t150 = tianying && route!=null
+            ? new TianYin150Connection(profile, listener) : null;
         eryaT150 = t150;
         boolean usesThinkerRide = profile.thinkerRide();
         ThinkerRideConnection thinker = usesThinkerRide && route != null && thinkerRideBle != null
@@ -239,7 +244,7 @@ public final class MirrorSession {
                 listener.stats("凯越 650 已协商 "+width+"×"+height+"，等待画面");
             } else if(t150!=null) {
                 listener.stats("正在协商天鹰 TA150（Erya H.264）…");
-                EryaH264Connection.Geometry size=t150.start(route);
+                TianYin150Connection.Geometry size=t150.start(route);
                 width=size.width();height=size.height();fps=size.fps();bitrate=size.bitrate();
                 listener.stats("天鹰 TA150 已协商 "+width+"×"+height+"，等待画面");
             } else if(kove!=null) {
@@ -876,6 +881,140 @@ public final class MirrorSession {
         }
     }
 
+    private void runYadea() {
+        Bitmap bitmap = null;
+        String reason = null;
+        YadeaConnection connection = new YadeaConnection(listener::log);
+        yadea = connection;
+        jpegSender = Thread.currentThread();
+        try {
+            if (stopped) return;
+            listener.stats("正在连接雅迪仪表…");
+            YadeaProtocol.Display display = connection.start(route);
+            if (stopped) return;
+            int width = display.width(), height = display.height(), fps = display.fps();
+            // 雅迪 5 寸仪表 0x20 回来的是 800×384，但屏幕画面区实际按 800×400 显示（雅迪助手的约定）；
+            // 按 384 出图会在上下各留一条黑边，接近全屏但铺不满。
+            if (width == 800 && height < 480) height = 400;
+            listener.yadeaDisplay(width, height, fps);
+            listener.log("雅迪 JPEG / UDP：" + width + "×" + height + " / " + fps + "FPS；1434 字节分片，单帧上限 80 KiB");
+            listener.stats("正在投屏 · " + width + "×" + height + " · JPEG · " + fps + " FPS，等待画面…");
+            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            ByteArrayOutputStream encoded = new ByteArrayOutputStream(32768);
+            int[] qualities = width * height > 320 * 240
+                ? new int[]{72, 64, 54, 44, 34, 22, 12}
+                : new int[]{80, 72, 62, 50, 35, 20, 10};
+            int adaptiveIndex = 0, lowByteStreak = 0;
+            byte[] cachedJpeg = null;
+            source.observeFrames(() -> LockSupport.unpark(jpegSender));
+            long began = SystemClock.elapsedRealtime();
+            long nextFrame = began, nextHealth = began, nextStats = began + 1000, nextLog = began + 5000;
+            long lastTransientLog = 0, statsAt = began, statsBytes = 0, statsMax = 0, totalBytes = 0;
+            int frames = 0, datagrams = 0, skipped = 0, statsFrames = 0, statsSkipped = 0;
+            while (!stopped) {
+                long now = SystemClock.elapsedRealtime();
+                if (now >= nextHealth) {
+                    connection.checkHealth();
+                    nextHealth = SystemClock.elapsedRealtime() + 100;
+                    now = SystemClock.elapsedRealtime();
+                }
+                if (now >= nextFrame) {
+                    boolean fresh = source.hasFreshFrame();
+                    if ((fresh || cachedJpeg == null) && source.draw(canvas, paint, frames)) {
+                        if (fresh || cachedJpeg == null) {
+                            int startIndex = Math.min(adaptiveIndex, qualities.length - 1);
+                            if (startIndex > 0 && lowByteStreak >= 8) {
+                                startIndex--;
+                                lowByteStreak = 0;
+                            }
+                            byte[] chosen = null;
+                            int chosenIndex = -1;
+                            for (int index = startIndex; index < qualities.length; index++) {
+                                encoded.reset();
+                                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, qualities[index], encoded)) break;
+                                int size = encoded.size();
+                                if (size > 0 && size <= YadeaProtocol.IMAGE_HARD_LIMIT) {
+                                    chosen = encoded.toByteArray();
+                                    chosenIndex = index;
+                                    break;
+                                }
+                            }
+                            if (chosen != null) {
+                                cachedJpeg = chosen;
+                                adaptiveIndex = chosenIndex;
+                                if (chosenIndex > 0 && chosen.length <= YadeaProtocol.IMAGE_HARD_LIMIT * 72 / 100) lowByteStreak++;
+                                else lowByteStreak = 0;
+                            } else {
+                                skipped++;
+                                statsSkipped++;
+                            }
+                        }
+                        source.submitted();
+                    }
+                    nextFrame = FramePacing.nextDeadline(SystemClock.elapsedRealtime(), nextFrame, fps);
+                    if (cachedJpeg != null) {
+                        try {
+                            int packets = connection.sendJPEG(cachedJpeg, System.currentTimeMillis());
+                            datagrams += packets;
+                            frames++;
+                            statsFrames++;
+                            totalBytes += cachedJpeg.length;
+                            statsBytes += cachedJpeg.length;
+                            if (cachedJpeg.length > statsMax) statsMax = cachedJpeg.length;
+                        } catch (IOException error) {
+                            if (stopped) break;
+                            if (!isTransientJpegSocketError(error)) throw error;
+                            skipped++;
+                            statsSkipped++;
+                            long at = SystemClock.elapsedRealtime();
+                            if (at - lastTransientLog >= 5000) {
+                                lastTransientLog = at;
+                                listener.log("雅迪 UDP 发送缓冲区繁忙，已跳过一帧：" + error.getMessage());
+                            }
+                        }
+                    }
+                }
+                now = SystemClock.elapsedRealtime();
+                if (now >= nextStats) {
+                    listener.stats("正在投屏 · " + width + "×" + height + " · JPEG · " + fps + " FPS\n已发送 " +
+                        frames + " 帧 · UDP " + datagrams + " 包 / " + totalBytes / 1024 + " KiB" +
+                        (skipped > 0 ? " · 跳过 " + skipped + " 帧" : ""));
+                    nextStats = now + 1000;
+                }
+                if (now >= nextLog) {
+                    long elapsed = Math.max(1, now - statsAt);
+                    listener.log(String.format(Locale.US, "雅迪窗口 %.1f 秒：发送 %.1f FPS，JPEG 平均 %.1f / 最大 %.1f KiB，跳过 %d 帧",
+                        elapsed / 1000.0, statsFrames * 1000.0 / elapsed,
+                        statsFrames == 0 ? 0.0 : statsBytes / 1024.0 / statsFrames,
+                        statsMax / 1024.0, statsSkipped));
+                    statsAt = now;
+                    statsFrames = 0;
+                    statsSkipped = 0;
+                    statsBytes = 0;
+                    statsMax = 0;
+                    nextLog = now + 5000;
+                }
+                LockSupport.parkNanos(Math.max(1, Math.min(20, nextFrame - SystemClock.elapsedRealtime())) * 1_000_000L);
+            }
+            listener.log("雅迪发送结束：JPEG " + frames + " 帧，UDP " + datagrams + " 包 / " + totalBytes / 1024 + " KiB");
+        } catch (Exception failure) {
+            if (!stopped) {
+                reason = "雅迪投屏失败：" + failure.getMessage();
+                listener.log(reason);
+            }
+        } finally {
+            source.observeFrames(null);
+            jpegSender = null;
+            if (stopped) connection.finish(500);
+            else connection.close();
+            yadea = null;
+            if (bitmap != null) bitmap.recycle();
+            source.close();
+            listener.finished(reason);
+        }
+    }
     private void runYunmo() {
         Bitmap bitmap = null;
         String reason = null;
